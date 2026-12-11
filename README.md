@@ -1,3 +1,52 @@
+# RepoSentinel
+
+## What RepoSentinel does
+
+RepoSentinel scans a project folder, ranks findings by risk with evidence and a fix for each, gives a health score, and shows a "Review first" summary. It is rule-based, uses only the Python standard library, and makes no AI or external API calls.
+
+## How to run
+
+```sh
+py repocheck.py samples/bad
+py repocheck.py samples/bad --json
+```
+
+Start the local dashboard and open `http://127.0.0.1:8000`:
+
+```sh
+py dashboard.py
+```
+
+Run the tests:
+
+```sh
+py -B -m unittest discover -s tests
+```
+
+## What this check can tell you
+
+- Whether a README, licence, and `.gitignore` are present at the root
+- `.env` files present on disk or tracked in Git (by name only)
+- Files over 1 MiB and empty files
+- Linked folders it did not scan
+- Folders or entries it could not read
+
+## What still needs a human
+
+- Code quality and logic
+- Whether tests pass
+- What `.env` files contain (never read)
+- Contents of linked folders
+- Anything inside skipped folders like `node_modules` or `.git`
+
+## Privacy
+
+RepoSentinel reads file names and sizes only and never opens `.env` contents. The dashboard binds to `127.0.0.1` only and only scans the bundled sample folders.
+
+## Built on
+
+Built on the Synapse_7 starter from AiNexus-Club, with the [DEVLOG](DEVLOG.md) bugs fixed and the ranker, JSON contract, "Review first" summary, and local dashboard added.
+
 # Repo Health Checker
 
 Read [PS.md](PS.md) for the challenge and [START-HERE.md](START-HERE.md) for a quick walkthrough.
