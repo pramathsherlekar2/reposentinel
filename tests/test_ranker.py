@@ -11,6 +11,7 @@ from checks import ONE_MIB, EnvChecks, Findings, RootChecks, SizeChecks, review
 from git_files import Revision
 from inventory import Inventory, Item, ScanProblem, collect
 from ranker import checks, health_score, rank, summary_note
+from render import report_text
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -283,6 +284,41 @@ class RepocheckJsonTests(unittest.TestCase):
         )
         self.assertEqual(text_proc.returncode, 0, text_proc.stderr)
         self.assertTrue(text_proc.stdout.startswith("Repo health for good"))
+
+
+class ReportReviewFirstTests(unittest.TestCase):
+    def test_samples_bad_shows_review_first_at_top(self):
+        findings = review(collect(SAMPLES / "bad"))
+        text = report_text(findings)
+        sections = text.split("\n\n")
+
+        self.assertEqual(sections[0], "Repo health for bad")
+        self.assertTrue(sections[1].startswith("Review first\nHealth score: 49/100\n"))
+        self.assertIn("1. [HIGH \u00b7 7] .env file present without .gitignore", sections[1])
+        self.assertIn("   Evidence: local/.env", sections[1])
+        self.assertIn("   Fix: Add .env to .gitignore before committing", sections[1])
+        self.assertIn("2. [MEDIUM \u00b7 4] ", sections[1])
+        self.assertIn("3. [MEDIUM \u00b7 4] ", sections[1])
+        self.assertNotIn("4. [LOW \u00b7 2] ", sections[1])
+
+        self.assertTrue(sections[2].startswith("Root files\n"))
+        self.assertTrue(sections[3].startswith("File sizes\n"))
+        self.assertTrue(sections[4].startswith("Environment files\n"))
+        self.assertTrue(sections[5].startswith("Scan coverage\n"))
+        self.assertTrue(sections[6].startswith("Summary: "))
+
+    def test_samples_good_shows_no_problems_in_review_first(self):
+        findings = review(collect(SAMPLES / "good"))
+        text = report_text(findings)
+        sections = text.split("\n\n")
+
+        self.assertEqual(sections[0], "Repo health for good")
+        self.assertEqual(
+            sections[1],
+            "Review first\nHealth score: 100/100\nNo problems found.",
+        )
+        self.assertTrue(sections[2].startswith("Root files\n"))
+        self.assertTrue(sections[-1].startswith("Summary: 3/3 root files"))
 
 
 if __name__ == "__main__":

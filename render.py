@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from checks import Findings
+from ranker import health_score, rank
 
 
 DETAIL_LIMIT = 10
@@ -116,17 +117,36 @@ def summary(findings):
     )
 
 
+def review_rows(findings):
+    ranked = rank(findings)
+    lines = [
+        "Review first",
+        f"Health score: {health_score(ranked)}/100",
+    ]
+    if not ranked:
+        lines.append("No problems found.")
+        return lines
+
+    for item in ranked[:3]:
+        lines.append(
+            f"{item['rank']}. [{item['severity'].upper()} · {item['score']}] {item['title']}"
+        )
+        lines.append(f"   Evidence: {item['evidence']}")
+        lines.append(f"   Fix: {item['advice']}")
+    return lines
+
+
 def report_text(findings: Findings, full=False):
     root = findings.inventory.root
     name = display(Path(root.name)) if root.name else display(root)
     title = f"Repo health for {name}"
     sections = [
         [title],
+        review_rows(findings),
         basic_rows(findings.root_checks),
         sizes_rows(findings.size_checks, full),
         env_rows(findings.env_checks, full),
         coverage_rows(findings.inventory, full),
         [summary(findings)],
     ]
-    # TODO: I'd rather put the short review notes at the beginning.
     return "\n\n".join("\n".join(section) for section in sections)
