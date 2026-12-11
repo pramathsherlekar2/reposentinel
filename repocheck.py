@@ -7,9 +7,20 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from checks import review
+from fixer import FIX_KINDS, FixError, apply, describe_plan, plan_fix
 from inventory import collect
 from note import note_text
-from ranker import EMPTY_NOTE, checks, health_score, is_empty, rank, summary_note
+from ranker import (
+    EMPTY_NOTE,
+    SEVERITIES,
+    at_or_above,
+    checks,
+    health_score,
+    is_empty,
+    rank,
+    summary_note,
+    verdict,
+)
 from render import report_text
 
 
@@ -39,6 +50,21 @@ def make_parser():
         "--note",
         action="store_true",
         help="print a short Markdown note for a pull request comment",
+    )
+    output.add_argument(
+        "--fix",
+        choices=FIX_KINDS,
+        help="show a small fix for the folder; nothing changes without --apply",
+    )
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="make the change that --fix describes",
+    )
+    parser.add_argument(
+        "--fail-on",
+        choices=SEVERITIES,
+        help="exit with code 1 if any finding is at or above this severity",
     )
     return parser
 
@@ -73,7 +99,10 @@ def json_report(root, results):
         if root != repo_dir and root.is_relative_to(repo_dir)
         else root.as_posix()
     )
-    simulated = root != samples_dir and root.is_relative_to(samples_dir)
+    simulated = any(
+        root != bundled and root.is_relative_to(bundled)
+        for bundled in (samples_dir, repo_dir / "demo")
+    )
     ranked = rank(results)
     check_status = checks(results)
     passed = []
@@ -87,6 +116,7 @@ def json_report(root, results):
         passed.append("Tests found")
 
     return {
+        "verdict": verdict(ranked),
         "folder": folder,
         "simulated": simulated,
         "health_score": health_score(ranked),
@@ -113,8 +143,12 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="backslashreplace")
     parser = make_parser()
     args = parser.parse_args(argv)
+    if args.apply and not args.fix:
+        parser.error("--apply only works with --fix")
+    if args.fix and (args.fail_on or args.full):
+        parser.error("--fix cannot be combined with --fail-on or --full")
     try:
-        return scan(args)
+        return fix(args) if args.fix else scan(args)
     except ScanError as exc:
         message, code = str(exc), exc.code
     except BrokenPipeError:
@@ -127,6 +161,18 @@ def main(argv=None):
     else:
         print(message, file=sys.stderr)
     return code
+
+
+def fix(args):
+    root = folder_arg(args.folder)
+    try:
+        plan = plan_fix(root, args.fix)
+        if args.apply and plan is not None:
+            apply(plan)
+    except FixError as exc:
+        raise ScanError(str(exc), 1) from None
+    print(describe_plan(plan, applied=args.apply))
+    return 0
 
 
 def scan(args):
@@ -144,8 +190,8 @@ def scan(args):
         print(note_text(json_report(root, results)))
     else:
         print(report_text(results, full=args.full))
-    # TODO: maybe add a switch for use in a script.
-    return 1 if inventory.problems else 0
+    failed = args.fail_on is not None and at_or_above(rank(results), args.fail_on)
+    return 1 if inventory.problems or failed else 0
 
 
 if __name__ == "__main__":

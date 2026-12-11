@@ -14,7 +14,10 @@ def is_empty(findings):
     )
 
 
-def _finding(title, severity, score, evidence, advice):
+ENV_GUIDE_STEP = "See docs/ENV_GUIDE.md for a safe .env example."
+
+
+def _finding(title, severity, score, evidence, advice, steps):
     return {
         "rank": 0,
         "title": title,
@@ -22,6 +25,7 @@ def _finding(title, severity, score, evidence, advice):
         "score": score,
         "evidence": evidence,
         "advice": advice,
+        "steps": steps,
     }
 
 
@@ -57,6 +61,12 @@ def rank(findings):
                 10,
                 path.as_posix(),
                 "Remove it from Git (git rm --cached) and rotate its keys",
+                [
+                    "Change every key or password in the file; Git history still holds them.",
+                    "Run git rm --cached on the file, which keeps your local copy.",
+                    "Make sure .env is listed in .gitignore, then commit.",
+                    ENV_GUIDE_STEP,
+                ],
             )
         )
 
@@ -69,8 +79,31 @@ def rank(findings):
                     7,
                     path.as_posix(),
                     "Add .env to .gitignore before committing",
+                    [
+                        "Create a .gitignore file at the repository root.",
+                        "Add a line that says .env to it.",
+                        "Check that git status no longer lists the file before committing.",
+                        ENV_GUIDE_STEP,
+                    ],
                 )
             )
+
+    for hit in findings.secrets:
+        items.append(
+            _finding(
+                "Possible secret in code",
+                "critical",
+                10,
+                f"{hit.relative.as_posix()}:{hit.line} {hit.preview}",
+                "Remove it from the code, load it from an environment variable, and rotate it",
+                [
+                    "Rotate the key or password, and treat the old one as exposed.",
+                    "Replace it in the code with a value read from an environment variable.",
+                    "Commit the change; remember Git history still holds the old value.",
+                    ENV_GUIDE_STEP,
+                ],
+            )
+        )
 
     for entry in sizes.over_limit:
         items.append(
@@ -80,6 +113,11 @@ def rank(findings):
                 6,
                 entry.relative.as_posix(),
                 "Move it out of the repo or add it to .gitignore",
+                [
+                    "Check whether the project needs this file.",
+                    "If not, delete it or list it in .gitignore.",
+                    "If it is already committed, run git rm --cached on it and commit.",
+                ],
             )
         )
 
@@ -91,6 +129,10 @@ def rank(findings):
                 3,
                 _problem_evidence(inventory.problems),
                 "Check these files by hand; they could not be read",
+                [
+                    "Open each listed entry yourself and check its permissions.",
+                    "Fix the access, then run the scan again.",
+                ],
             )
         )
 
@@ -102,6 +144,11 @@ def rank(findings):
                 4,
                 "No README found at repository root",
                 "Add a README that says what the project does and how to run it",
+                [
+                    "Create README.md at the repository root.",
+                    "Say what the project does.",
+                    "List the commands to install and run it.",
+                ],
             )
         )
 
@@ -113,6 +160,11 @@ def rank(findings):
                 4,
                 "No .gitignore found at repository root",
                 "Add a .gitignore for secrets and build files",
+                [
+                    "Create .gitignore at the repository root.",
+                    "List secret files such as .env.",
+                    "List build output and dependency folders such as node_modules/.",
+                ],
             )
         )
 
@@ -124,6 +176,10 @@ def rank(findings):
                 2,
                 "No LICENSE or LICENSE.md found at repository root",
                 "Add a LICENSE so others know how they can use the code",
+                [
+                    "Ask the owner which licence applies.",
+                    "Add a LICENSE file with that licence's text at the repository root.",
+                ],
             )
         )
 
@@ -135,6 +191,11 @@ def rank(findings):
                 2,
                 f"No tests/ folder or test_*.py files in {inventory.root.name}",
                 "Ask the author how this code is checked before merging.",
+                [
+                    "Ask the author how this change was checked.",
+                    "Ask for tests that cover the main behaviour.",
+                    "Run those tests before merging.",
+                ],
             )
         )
 
@@ -146,6 +207,10 @@ def rank(findings):
                 2,
                 path.as_posix(),
                 "Check the linked folder by hand",
+                [
+                    "Find where the link points.",
+                    "Check that content by hand, because the scan did not follow it.",
+                ],
             )
         )
 
@@ -157,6 +222,10 @@ def rank(findings):
                 1,
                 _empty_evidence(sizes.empty),
                 "Remove them or add content",
+                [
+                    "Open the listed files and confirm whether they should be empty.",
+                    "Delete the ones that are not needed.",
+                ],
             )
         )
 
@@ -164,6 +233,24 @@ def rank(findings):
     for index, item in enumerate(items, start=1):
         item["rank"] = index
     return items
+
+
+SEVERITIES = ("critical", "high", "medium", "low")
+
+
+def at_or_above(ranked, level):
+    """True if any finding is at least as severe as level."""
+    wanted = SEVERITIES[: SEVERITIES.index(level) + 1]
+    return any(item["severity"] in wanted for item in ranked)
+
+
+def verdict(ranked):
+    """The merge gate answer. It never says a change is safe to merge."""
+    if at_or_above(ranked, "critical"):
+        return "BLOCK"
+    if at_or_above(ranked, "medium"):
+        return "NEEDS REVIEW"
+    return "READY FOR HUMAN REVIEW"
 
 
 def health_score(ranked):

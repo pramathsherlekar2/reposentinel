@@ -10,6 +10,7 @@ Shared by the text report, the --json output and the dashboard.
 
 {
 
+  "verdict": "BLOCK",
 &#x20; "folder": "samples/messy",
 
 &#x20; "simulated": true,
@@ -27,7 +28,11 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20;    "evidence": "config/.env is in HEAD",
 
-&#x20;    "advice": "Remove it from Git (git rm --cached) and rotate its keys"}
+&#x20;    "advice": "Remove it from Git (git rm --cached) and rotate its keys",
+     "steps": ["Change every key or password in the file; Git history still holds them.",
+               "Run git rm --cached on the file, which keeps your local copy.",
+               "Make sure .env is listed in .gitignore, then commit.",
+               "See docs/ENV_GUIDE.md for a safe .env example."]}
 
 &#x20; ],
 
@@ -49,9 +54,17 @@ Shared by the text report, the --json output and the dashboard.
 
 \- if the scan cannot run, --json prints only {"error": "<message>"}; the exit code is 2 for a missing folder or a file, 1 otherwise
 
+\- every finding has "steps": 2 to 5 short actions; .env findings end with a pointer to docs/ENV_GUIDE.md
+
+\- verdict is "BLOCK" if any finding is critical, "NEEDS REVIEW" if any is high or medium, else "READY FOR HUMAN REVIEW". It is also the first line of the text report and --note
+
+\- --fail-on <critical|high|medium|low> exits with code 1 if any finding is at or above that severity
+
 \- severity is one of: critical, high, medium, low
 
 \- findings are sorted by score, highest first
 
-\- simulated is true for the bundled sample folders
+\- simulated is true for the bundled sample and demo folders
+
+\- "Possible secret in code" findings are critical, score 10, with evidence "<file>:<line> <first 4 characters>****"; the full value is never output
 

@@ -13,6 +13,8 @@ def code_span(text):
 
 def note_text(report):
     lines = [
+        f"Verdict: {report['verdict']}",
+        "",
         "## RepoSentinel review note",
         "",
         f"Health: {report['health_score']}/100",
@@ -26,6 +28,7 @@ def note_text(report):
             f"{item['rank']}. **{item['severity'].upper()}** {item['title']}: "
             f"{code_span(item['evidence'])}"
         )
+        lines.extend(f"   - {step}" for step in item["steps"])
     if not top:
         lines.append("No problems found by these checks.")
 

@@ -51,6 +51,13 @@ class DashboardTests(unittest.TestCase):
                 self.assertIsInstance(payload["health_score"], int)
                 self.assertEqual(payload["folder"], f"samples/{name}")
 
+    def test_demo_folder_is_scanned_and_blocked(self):
+        with urlopen(f"{self.base_url}/scan?folder=demo") as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read().decode("utf-8"))
+        self.assertEqual(payload["folder"], "demo/leaky-app")
+        self.assertEqual(payload["verdict"], "BLOCK")
+
     def test_unknown_folder_returns_400(self):
         for query in ("?folder=unknown", "?folder=../good", ""):
             with self.subTest(query=query):

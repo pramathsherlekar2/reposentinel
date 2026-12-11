@@ -1,9 +1,10 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from git_files import Revision, committed_env, env_name
 from inventory import Inventory, Item, path_order
+from secret_guard import SecretHit, find_secrets
 
 
 ONE_MIB = 1024 * 1024
@@ -57,6 +58,7 @@ class Findings:
     root_checks: RootChecks
     size_checks: SizeChecks
     env_checks: EnvChecks
+    secrets: list[SecretHit] = field(default_factory=list)
 
     @property
     def has_tests(self):
@@ -125,4 +127,5 @@ def review(inventory):
         root_docs(files),
         size_notes(files),
         env_notes(inventory.root, files),
+        find_secrets(inventory),
     )
