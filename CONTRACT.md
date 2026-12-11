@@ -27,7 +27,11 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20;    "evidence": "config/.env is in HEAD",
 
-&#x20;    "advice": "Remove it from Git (git rm --cached) and rotate its keys"}
+&#x20;    "advice": "Remove it from Git (git rm --cached) and rotate its keys",
+     "steps": ["Change every key or password in the file; Git history still holds them.",
+               "Run git rm --cached on the file, which keeps your local copy.",
+               "Make sure .env is listed in .gitignore, then commit.",
+               "See docs/ENV_GUIDE.md for a safe .env example."]}
 
 &#x20; ],
 
@@ -48,6 +52,8 @@ Shared by the text report, the --json output and the dashboard.
 \- not_scanned lists {"path", "reason"} for each link or unreadable entry
 
 \- if the scan cannot run, --json prints only {"error": "<message>"}; the exit code is 2 for a missing folder or a file, 1 otherwise
+
+\- every finding has "steps": 2 to 5 short actions; .env findings end with a pointer to docs/ENV_GUIDE.md
 
 \- severity is one of: critical, high, medium, low
 

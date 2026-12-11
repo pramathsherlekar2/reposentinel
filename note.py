@@ -26,6 +26,7 @@ def note_text(report):
             f"{item['rank']}. **{item['severity'].upper()}** {item['title']}: "
             f"{code_span(item['evidence'])}"
         )
+        lines.extend(f"   - {step}" for step in item["steps"])
     if not top:
         lines.append("No problems found by these checks.")
 

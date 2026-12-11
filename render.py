@@ -140,6 +140,8 @@ def review_rows(findings):
         )
         lines.append(f"   Evidence: {item['evidence']}")
         lines.append(f"   Fix: {item['advice']}")
+        lines.append("   Steps:")
+        lines.extend(f"   - {step}" for step in item["steps"])
     return lines
 
 

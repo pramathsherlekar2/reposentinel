@@ -274,6 +274,64 @@ class TestsCheckTests(unittest.TestCase):
         )
 
 
+GUIDE_STEP = "See docs/ENV_GUIDE.md for a safe .env example."
+
+
+class StepsTests(unittest.TestCase):
+    def every_kind_of_finding(self):
+        """Findings built by hand so that every rule fires once."""
+        root = Path("project").resolve()
+        empty = [Item(Path("empty.txt"), 0, False)]
+        big = [Item(Path("big.bin"), ONE_MIB + 1, False)]
+        findings = Findings(
+            inventory=Inventory(
+                root=root,
+                skipped_links=[Path("vendor/link")],
+                problems=[ScanProblem(Path("locked"), "list folder", "permission denied")],
+            ),
+            root_checks=RootChecks(None, None, None),
+            size_checks=SizeChecks(2, ONE_MIB + 1, ONE_MIB + 1, 2, empty, big),
+            env_checks=EnvChecks(
+                revision=Revision((Path(".env"),)),
+                on_disk_only=[Path("local/.env")],
+                committed_only=[],
+                both=[Path(".env")],
+            ),
+        )
+        return rank(findings)
+
+    def test_every_finding_has_two_to_five_steps(self):
+        ranked = self.every_kind_of_finding()
+        self.assertEqual(len({item["title"] for item in ranked}), 10)
+        for item in ranked:
+            with self.subTest(title=item["title"]):
+                self.assertTrue(2 <= len(item["steps"]) <= 5)
+                self.assertTrue(all(isinstance(s, str) and s for s in item["steps"]))
+                if item["title"].startswith(".env"):
+                    self.assertEqual(item["steps"][-1], GUIDE_STEP)
+                else:
+                    self.assertNotIn(GUIDE_STEP, item["steps"])
+
+    def test_steps_appear_in_json_text_and_note(self):
+        outputs = {}
+        for flag in ((), ("--json",), ("--note",)):
+            proc = subprocess.run(
+                [sys.executable, os.fspath(SCRIPT), "samples/bad", *flag],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                encoding="utf-8",
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            outputs[flag[0] if flag else "text"] = proc.stdout
+
+        top = json.loads(outputs["--json"])["findings"][:3]
+        for item in top:
+            for step in item["steps"]:
+                self.assertIn(f"   - {step}", outputs["text"])
+                self.assertIn(f"   - {step}", outputs["--note"])
+
+
 class RepocheckJsonTests(unittest.TestCase):
     def test_repocheck_json_on_samples_bad(self):
         proc = subprocess.run(
