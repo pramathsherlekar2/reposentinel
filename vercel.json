@@ -1,0 +1,97 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "dashboard",
+  "rewrites": [
+    {
+      "source": "/scan",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "good"
+        }
+      ],
+      "destination": "/snapshot/good.json"
+    },
+    {
+      "source": "/scan",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "bad"
+        }
+      ],
+      "destination": "/snapshot/bad.json"
+    },
+    {
+      "source": "/scan",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "messy"
+        }
+      ],
+      "destination": "/snapshot/messy.json"
+    },
+    {
+      "source": "/scan",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "demo"
+        }
+      ],
+      "destination": "/snapshot/demo.json"
+    },
+    {
+      "source": "/note",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "good"
+        }
+      ],
+      "destination": "/snapshot/good.md"
+    },
+    {
+      "source": "/note",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "bad"
+        }
+      ],
+      "destination": "/snapshot/bad.md"
+    },
+    {
+      "source": "/note",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "messy"
+        }
+      ],
+      "destination": "/snapshot/messy.md"
+    },
+    {
+      "source": "/note",
+      "has": [
+        {
+          "type": "query",
+          "key": "folder",
+          "value": "demo"
+        }
+      ],
+      "destination": "/snapshot/demo.md"
+    }
+  ]
+}

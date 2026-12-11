@@ -1,0 +1,46 @@
+{
+  "verdict": "READY FOR HUMAN REVIEW",
+  "folder": "samples/good",
+  "simulated": true,
+  "health_score": 94,
+  "files_scanned": 3,
+  "folders_opened": 1,
+  "checks": {
+    "readme": "found",
+    "licence": "found",
+    "gitignore": "found",
+    "tests": "missing",
+    "env_tracked": 0
+  },
+  "findings": [
+    {
+      "rank": 1,
+      "title": "No tests found",
+      "severity": "low",
+      "score": 2,
+      "evidence": "No tests/ folder or test_*.py files in good",
+      "advice": "Ask the author how this code is checked before merging.",
+      "steps": [
+        "Ask the author how the change was checked.",
+        "Request at least one test for the main feature in a tests/ folder (e.g. tests/test_main.py).",
+        "Run: python -m unittest discover -s tests - merge only if they pass.",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    }
+  ],
+  "passed": [
+    "README found",
+    "Licence found",
+    ".gitignore found"
+  ],
+  "not_scanned": [],
+  "summary_note": "Ask the author how this code is checked before merging.",
+  "not_checked": [
+    "Code logic",
+    "Security of the code itself",
+    "Code quality",
+    "Whether tests pass",
+    "What .env files contain"
+  ],
+  "snapshot": true
+}

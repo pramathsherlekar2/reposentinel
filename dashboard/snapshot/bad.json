@@ -1,0 +1,98 @@
+{
+  "verdict": "NEEDS REVIEW",
+  "folder": "samples/bad",
+  "simulated": true,
+  "health_score": 43,
+  "files_scanned": 1,
+  "folders_opened": 2,
+  "checks": {
+    "readme": "missing",
+    "licence": "missing",
+    "gitignore": "missing",
+    "tests": "missing",
+    "env_tracked": 0
+  },
+  "findings": [
+    {
+      "rank": 1,
+      "title": ".env file present without .gitignore",
+      "severity": "high",
+      "score": 7,
+      "evidence": "local/.env",
+      "advice": "Add .env to .gitignore before committing",
+      "steps": [
+        "Create .gitignore at the repository root and add the line: .env",
+        "Run: git rm --cached <path to .env>  (Git stops tracking it; the file stays on your disk)",
+        "Run: git status  - the .env file should no longer be listed",
+        "If it held real keys, change them now - old values stay in Git history. See docs/ENV_GUIDE.md.",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    },
+    {
+      "rank": 2,
+      "title": "Missing .gitignore",
+      "severity": "medium",
+      "score": 4,
+      "evidence": "No .gitignore found at repository root",
+      "advice": "Add a .gitignore for secrets and build files",
+      "steps": [
+        "Preview: py repocheck.py <folder copy> --fix gitignore",
+        "Make sure it lists .env, __pycache__/, node_modules/ and *.log",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    },
+    {
+      "rank": 3,
+      "title": "Missing README",
+      "severity": "medium",
+      "score": 4,
+      "evidence": "No README found at repository root",
+      "advice": "Add a README that says what the project does and how to run it",
+      "steps": [
+        "Preview a template: py repocheck.py <folder copy> --fix readme",
+        "Fill in: what the project does, how to install, how to run, one example.",
+        "Commit README.md yourself after reviewing it.",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    },
+    {
+      "rank": 4,
+      "title": "Missing LICENSE",
+      "severity": "low",
+      "score": 2,
+      "evidence": "No LICENSE or LICENSE.md found at repository root",
+      "advice": "Add a LICENSE so others know how they can use the code",
+      "steps": [
+        "Ask the owner which licence to use (MIT is common for student projects).",
+        "Copy that licence's full text from choosealicense.com into a file named LICENSE at the root.",
+        "Commit it: git add LICENSE then git commit -m \"Add licence\"",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    },
+    {
+      "rank": 5,
+      "title": "No tests found",
+      "severity": "low",
+      "score": 2,
+      "evidence": "No tests/ folder or test_*.py files in bad",
+      "advice": "Ask the author how this code is checked before merging.",
+      "steps": [
+        "Ask the author how the change was checked.",
+        "Request at least one test for the main feature in a tests/ folder (e.g. tests/test_main.py).",
+        "Run: python -m unittest discover -s tests - merge only if they pass.",
+        "Done when: re-run RepoSentinel and this finding is gone."
+      ]
+    }
+  ],
+  "passed": [],
+  "not_scanned": [],
+  "summary_note": "Add .env to .gitignore before committing. Next: Add a .gitignore for secrets and build files; Add a README that says what the project does and how to run it.",
+  "not_checked": [
+    "Code logic",
+    "Security of the code itself",
+    "Code quality",
+    "Whether tests pass",
+    "What .env files contain"
+  ],
+  "snapshot": true
+}

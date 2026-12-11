@@ -559,6 +559,9 @@
     hideCompare();
 
     const samplePill = document.getElementById("sample-pill");
+    // The hosted copy serves saved results; say so instead of implying a live scan.
+    samplePill.lastElementChild.textContent =
+      data.snapshot === true ? "Saved snapshot, not a live scan" : "Sample data";
     if (data.simulated === true) {
       samplePill.classList.remove("hidden");
     } else {

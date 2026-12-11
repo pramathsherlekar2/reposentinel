@@ -89,3 +89,13 @@ python -B -m unittest discover -s tests
 - [DEVLOG.md](DEVLOG.md) — starter notes and known bugs fixed from the Synapse_7 starter (AiNexus-Club)
 - [docs/ENV_GUIDE.md](docs/ENV_GUIDE.md) — how to store environment variables safely and rotate leaked keys
 - [PS.md](PS.md) and [START-HERE.md](START-HERE.md) — challenge overview and walkthrough
+
+## Hosted demo
+
+The hosted copy on Vercel is a static snapshot: it shows saved results for the four bundled folders and cannot scan anything new. After changing the scanner, samples or demo, rebuild it and commit the result:
+
+```sh
+python build_snapshot.py
+```
+
+`vercel.json` serves the saved files at `/scan` and `/note`. To scan your own folders, use the tool locally.
