@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoSentinel — Repo health, ranked</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Sidebar navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <span class="brand-name">RepoSentinel</span>
+            <span class="brand-tagline">Repo health, ranked</span>
+          </div>
+        </div>
+
+        <nav class="nav-links" aria-label="Primary sections">
+          <a class="nav-link active" href="#overview-section">Overview</a>
+          <a class="nav-link" href="#findings-section">Findings</a>
+          <a class="nav-link" href="#checks-section">Checks</a>
+        </nav>
+
+        <div class="sidebar-group">
+          <div class="sidebar-group-label">SAMPLE FOLDERS</div>
+          <div class="folder-buttons">
+            <button
+              type="button"
+              class="folder-btn"
+              data-folder="good"
+              disabled
+              title="Live scans coming in Step 2"
+            >
+              <span class="folder-dot dot-good" aria-hidden="true"></span>
+              <span>good</span>
+            </button>
+            <button
+              type="button"
+              class="folder-btn"
+              data-folder="bad"
+              disabled
+              title="Live scans coming in Step 2"
+            >
+              <span class="folder-dot dot-bad" aria-hidden="true"></span>
+              <span>bad</span>
+            </button>
+            <button
+              type="button"
+              class="folder-btn"
+              data-folder="messy"
+              disabled
+              title="Live scans coming in Step 2"
+            >
+              <span class="folder-dot dot-messy" aria-hidden="true"></span>
+              <span>messy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="privacy-card">
+        <p>Private by design: no code leaves your machine. .env files are reported by name only.</p>
+      </div>
+    </aside>
+
+    <main class="main-content" id="overview-section">
+      <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+      <header class="page-header">
+        <div class="header-title-group">
+          <div class="breadcrumb" id="breadcrumb">Scans / —</div>
+          <h1 class="page-title">Review first</h1>
+        </div>
+
+        <div class="header-actions">
+          <span id="sample-pill" class="sample-pill hidden">
+            <span class="sample-pill-dot" aria-hidden="true"></span>
+            <span>Sample data</span>
+          </span>
+          <button type="button" id="compare-btn" class="btn btn-secondary" disabled>
+            Compare with good
+          </button>
+          <button type="button" id="run-scan-btn" class="btn btn-primary" disabled>
+            Run scan
+          </button>
+        </div>
+      </header>
+
+      <section class="hero-card" aria-label="Repository health summary">
+        <div class="hero-main">
+          <div class="ring-wrapper">
+            <svg
+              class="health-ring"
+              width="112"
+              height="112"
+              viewBox="0 0 112 112"
+              role="img"
+              aria-labelledby="ring-aria-label"
+            >
+              <title id="ring-aria-label">Health score out of 100</title>
+              <circle class="ring-track" cx="56" cy="56" r="46" />
+              <circle
+                class="ring-progress"
+                id="ring-progress"
+                cx="56"
+                cy="56"
+                r="46"
+                stroke-dasharray="289.03"
+                stroke-dashoffset="289.03"
+              />
+            </svg>
+            <div class="ring-center">
+              <span class="ring-score" id="health-score">—</span>
+              <span class="ring-sub">of 100</span>
+            </div>
+          </div>
+
+          <div class="hero-status">
+            <span class="status-badge" id="status-badge">—</span>
+            <h2 class="hero-headline" id="hero-headline">Awaiting scan results</h2>
+            <p class="hero-subtext">Fix the top finding first. The score rises as each one is cleared.</p>
+          </div>
+        </div>
+
+        <div class="severity-card">
+          <div class="severity-card-title">Findings by severity</div>
+          <div class="severity-bar" id="severity-bar" role="img" aria-label="Severity distribution bar"></div>
+          <div class="severity-legend" id="severity-legend"></div>
+        </div>
+
+        <svg
+          class="hero-wave"
+          viewBox="0 0 1200 72"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0,44 C260,8 480,72 780,34 C960,12 1100,26 1200,40 L1200,72 L0,72 Z" />
+        </svg>
+      </section>
+
+      <section class="stats-grid" aria-label="Scan metrics">
+        <article class="stat-card">
+          <span class="stat-label">Files scanned</span>
+          <span class="stat-value" id="stat-files">—</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Folders opened</span>
+          <span class="stat-value" id="stat-folders">—</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Findings</span>
+          <span class="stat-value" id="stat-findings">—</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Checks passed</span>
+          <span class="stat-value" id="stat-passed">—</span>
+        </article>
+      </section>
+
+      <section class="workspace-grid">
+        <div class="panel findings-panel" id="findings-section">
+          <div class="panel-header">
+            <h2 class="panel-title">Fix these first</h2>
+            <span class="panel-hint">Ranked by risk score</span>
+          </div>
+          <div class="findings-list" id="findings-list"></div>
+        </div>
+
+        <div class="side-column">
+          <section class="summary-card" aria-labelledby="summary-heading">
+            <h2 class="summary-title" id="summary-heading">Summary note</h2>
+            <p class="summary-note-text" id="summary-note-text">—</p>
+            <div class="summary-footer">Built from the findings, no AI</div>
+            <button type="button" id="copy-pr-btn" class="btn btn-primary btn-full">
+              Copy as PR comment
+            </button>
+          </section>
+
+          <section class="panel" id="checks-section" aria-labelledby="checks-heading">
+            <h2 class="panel-title panel-title-sm" id="checks-heading">Checks</h2>
+            <ul class="checks-list" id="checks-list"></ul>
+          </section>
+
+          <section class="panel" aria-labelledby="human-heading">
+            <h2 class="panel-title panel-title-sm" id="human-heading">Needs a human</h2>
+            <ul class="human-list" id="human-list"></ul>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
