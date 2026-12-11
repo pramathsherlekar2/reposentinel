@@ -48,6 +48,17 @@ class FolderTests(unittest.TestCase):
         self.assertEqual(sizes.candidates, 0)
         self.assertEqual(sizes.largest, 0)
 
+    def test_lowercase_licence(self):
+        self.put("licence")
+        self.assertEqual(self.results().root_checks.license, Path("licence"))
+
+    def test_license_variants(self):
+        for name in ("license.md", "LICENSE.txt", "Licence", "COPYING"):
+            with self.subTest(name=name):
+                path = self.put(name)
+                self.assertEqual(self.results().root_checks.license, Path(name))
+                path.unlink()
+
     def test_strict_size_cutoff(self):
         self.put("docs/equal.bin", b"x" * ONE_MIB)
         self.put("docs/over.bin", b"x" * (ONE_MIB + 1))

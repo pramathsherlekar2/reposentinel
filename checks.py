@@ -14,6 +14,11 @@ README_NAMES = (
     "readme.adoc",
     "readme.markdown",
 )
+LICENSE_NAMES = tuple(
+    stem + suffix
+    for stem in ("license", "licence", "copying")
+    for suffix in ("", ".md", ".txt")
+)
 
 
 @dataclass(frozen=True)
@@ -53,19 +58,18 @@ class Findings:
     env_checks: EnvChecks
 
 
+def first_match(casefolded, names):
+    return next((casefolded[name] for name in names if name in casefolded), None)
+
+
 def root_docs(files):
     root_files = {item.relative.name: item.relative for item in files if item.at_root}
     casefolded = {}
     for name, relative in root_files.items():
         casefolded.setdefault(name.casefold(), relative)
 
-    readme = None
-    for name in README_NAMES:
-        if name in casefolded:
-            readme = casefolded[name]
-            break
-
-    license_path = root_files.get("LICENSE") or root_files.get("LICENSE.md")
+    readme = first_match(casefolded, README_NAMES)
+    license_path = first_match(casefolded, LICENSE_NAMES)
     return RootChecks(readme, license_path, root_files.get(".gitignore"))
 
 
