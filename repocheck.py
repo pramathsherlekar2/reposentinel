@@ -8,7 +8,8 @@ sys.dont_write_bytecode = True
 
 from checks import review
 from inventory import collect
-from ranker import checks, health_score, rank, summary_note
+from note import note_text
+from ranker import EMPTY_NOTE, checks, health_score, is_empty, rank, summary_note
 from render import report_text
 
 
@@ -28,22 +29,40 @@ def make_parser():
         action="store_true",
         help="show the complete path lists in the report",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--json",
         action="store_true",
         help="output the report as JSON",
     )
+    output.add_argument(
+        "--note",
+        action="store_true",
+        help="print a short Markdown note for a pull request comment",
+    )
     return parser
 
 
-def folder_arg(parser, path):
+class ScanError(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
+def folder_arg(path):
     try:
         root = path.resolve(strict=True)
-    except (OSError, RuntimeError):
-        parser.error(f"cannot find folder {path}")
+    except (OSError, RuntimeError, ValueError):
+        raise ScanError(f"Folder not found: {path}", 2) from None
     if not root.is_dir():
-        parser.error(f"expected a folder, got {path}")
+        raise ScanError(f"Not a folder: {path}", 2)
     return root
+
+
+def not_scanned(inventory):
+    items = [(problem.relative, problem.reason) for problem in inventory.problems]
+    items += [(path, "link") for path in inventory.skipped_links]
+    return [{"path": path.as_posix(), "reason": reason} for path, reason in sorted(items)]
 
 
 def json_report(root, results):
@@ -64,6 +83,8 @@ def json_report(root, results):
         passed.append("Licence found")
     if check_status["gitignore"] == "found":
         passed.append(".gitignore found")
+    if check_status["tests"] == "found":
+        passed.append("Tests found")
 
     return {
         "folder": folder,
@@ -74,8 +95,11 @@ def json_report(root, results):
         "checks": check_status,
         "findings": ranked,
         "passed": passed,
-        "summary_note": summary_note(ranked),
+        "not_scanned": not_scanned(results.inventory),
+        "summary_note": EMPTY_NOTE if is_empty(results) else summary_note(ranked),
         "not_checked": [
+            "Code logic",
+            "Security of the code itself",
             "Code quality",
             "Whether tests pass",
             "What .env files contain",
@@ -89,21 +113,37 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="backslashreplace")
     parser = make_parser()
     args = parser.parse_args(argv)
-    root = folder_arg(parser, args.folder)
+    try:
+        return scan(args)
+    except ScanError as exc:
+        message, code = str(exc), exc.code
+    except BrokenPipeError:
+        return 1
+    except Exception as exc:
+        # Last resort, so nobody is shown a traceback.
+        message, code = f"Unexpected error: {type(exc).__name__}: {exc}", 1
+    if args.json:
+        print(json.dumps({"error": message}))
+    else:
+        print(message, file=sys.stderr)
+    return code
+
+
+def scan(args):
+    root = folder_arg(args.folder)
     try:
         inventory = collect(root)
     except OSError as exc:
-        print(f"Could not scan {root}: {exc.strerror or type(exc).__name__}", file=sys.stderr)
-        return 1
+        reason = exc.strerror or type(exc).__name__
+        raise ScanError(f"Could not scan {root}: {reason}", 1) from None
 
     results = review(inventory)
-    try:
-        if args.json:
-            print(json.dumps(json_report(root, results), indent=2))
-        else:
-            print(report_text(results, full=args.full))
-    except BrokenPipeError:
-        return 1
+    if args.json:
+        print(json.dumps(json_report(root, results), indent=2))
+    elif args.note:
+        print(note_text(json_report(root, results)))
+    else:
+        print(report_text(results, full=args.full))
     # TODO: maybe add a switch for use in a script.
     return 1 if inventory.problems else 0
 

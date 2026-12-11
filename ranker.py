@@ -1,3 +1,19 @@
+EMPTY_NOTE = "This folder is empty, so there is nothing to review."
+
+
+def is_empty(findings):
+    """True when there are no files and nothing was left unscanned."""
+    inventory = findings.inventory
+    return not (
+        inventory.files
+        or inventory.ignored_folders
+        or inventory.skipped_links
+        or inventory.skipped_special
+        or inventory.problems
+        or findings.env_checks.revision.env_paths
+    )
+
+
 def _finding(title, severity, score, evidence, advice):
     return {
         "rank": 0,
@@ -111,6 +127,17 @@ def rank(findings):
             )
         )
 
+    if not findings.has_tests:
+        items.append(
+            _finding(
+                "No tests found",
+                "low",
+                2,
+                f"No tests/ folder or test_*.py files in {inventory.root.name}",
+                "Ask the author how this code is checked before merging.",
+            )
+        )
+
     for path in inventory.skipped_links:
         items.append(
             _finding(
@@ -166,5 +193,6 @@ def checks(findings):
         "readme": "found" if root.readme is not None else "missing",
         "licence": "found" if root.license is not None else "missing",
         "gitignore": "found" if root.gitignore is not None else "missing",
+        "tests": "found" if findings.has_tests else "missing",
         "env_tracked": len(revision.env_paths) if revision.available else 0,
     }

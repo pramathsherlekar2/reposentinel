@@ -18,6 +18,9 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20; "files\_scanned": 38,
 
+  "checks": {"readme": "found", "licence": "found", "gitignore": "found",
+             "tests": "missing", "env_tracked": 1},
+
 &#x20; "findings": \[
 
 &#x20;   {"rank": 1, "title": ".env file tracked in Git", "severity": "critical", "score": 10,
@@ -32,13 +35,19 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20; "summary\_note": "Fix the tracked .env file first and rotate its keys.",
 
-&#x20; "not\_checked": \["Code quality", "Whether tests pass", "What .env files contain"]
+&#x20; "not\_checked": \["Code logic", "Security of the code itself", "Code quality", "Whether tests pass", "What .env files contain"]
 
 }
 
 ```
 
 
+
+\- checks.tests is "found" or "missing": found means a folder named tests or test (any letter case, any depth), or a file named test_*.py or *_test.py. Skipped folders and links are not searched.
+
+\- not_scanned lists {"path", "reason"} for each link or unreadable entry
+
+\- if the scan cannot run, --json prints only {"error": "<message>"}; the exit code is 2 for a missing folder or a file, 1 otherwise
 
 \- severity is one of: critical, high, medium, low
 

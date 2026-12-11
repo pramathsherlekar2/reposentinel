@@ -55,8 +55,16 @@ This is for the first pass over someone else's project folder.
 I usually want to see the readme, licence and ignore file before getting
 into the source. The report also points out .env files and sizes.
 
+## How to run
+
 ```sh
 python repocheck.py samples/good
+```
+
+For a short Markdown note to paste into a pull request comment:
+
+```sh
+python repocheck.py samples/bad --note
 ```
 
 Python 3.10 or newer. Try `samples/bad`, `samples/messy`, or your own folder
