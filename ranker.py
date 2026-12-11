@@ -1,0 +1,170 @@
+def _finding(title, severity, score, evidence, advice):
+    return {
+        "rank": 0,
+        "title": title,
+        "severity": severity,
+        "score": score,
+        "evidence": evidence,
+        "advice": advice,
+    }
+
+
+def _empty_evidence(empty_items):
+    count = len(empty_items)
+    noun = "file" if count == 1 else "files"
+    preview = ", ".join(item.relative.as_posix() for item in empty_items[:3])
+    if count > 3:
+        return f"{count} empty {noun} (first 3: {preview})"
+    return f"{count} empty {noun}: {preview}"
+
+
+def _problem_evidence(problems):
+    count = len(problems)
+    noun = "entry" if count == 1 else "entries"
+    preview = ", ".join(problem.relative.as_posix() for problem in problems[:3])
+    return f"{count} unreadable {noun}: {preview}"
+
+
+def rank(findings):
+    """Prioritize repository findings from review() into ranked dicts."""
+    items = []
+    env = findings.env_checks
+    root = findings.root_checks
+    sizes = findings.size_checks
+    inventory = findings.inventory
+
+    for path in (*env.both, *env.committed_only):
+        items.append(
+            _finding(
+                ".env file tracked in Git",
+                "critical",
+                10,
+                path.as_posix(),
+                "Remove it from Git (git rm --cached) and rotate its keys",
+            )
+        )
+
+    if root.gitignore is None:
+        for path in env.on_disk_only:
+            items.append(
+                _finding(
+                    ".env file present without .gitignore",
+                    "high",
+                    7,
+                    path.as_posix(),
+                    "Add .env to .gitignore before committing",
+                )
+            )
+
+    for entry in sizes.over_limit:
+        items.append(
+            _finding(
+                "File over 1 MiB",
+                "high",
+                6,
+                entry.relative.as_posix(),
+                "Move it out of the repo or add it to .gitignore",
+            )
+        )
+
+    if inventory.problems:
+        items.append(
+            _finding(
+                "Unreadable entries during scan",
+                "medium",
+                3,
+                _problem_evidence(inventory.problems),
+                "Check these files by hand; they could not be read",
+            )
+        )
+
+    if root.readme is None:
+        items.append(
+            _finding(
+                "Missing README",
+                "medium",
+                4,
+                "No README found at repository root",
+                "Add a README that says what the project does and how to run it",
+            )
+        )
+
+    if root.gitignore is None:
+        items.append(
+            _finding(
+                "Missing .gitignore",
+                "medium",
+                4,
+                "No .gitignore found at repository root",
+                "Add a .gitignore for secrets and build files",
+            )
+        )
+
+    if root.license is None:
+        items.append(
+            _finding(
+                "Missing LICENSE",
+                "low",
+                2,
+                "No LICENSE or LICENSE.md found at repository root",
+                "Add a LICENSE so others know how they can use the code",
+            )
+        )
+
+    for path in inventory.skipped_links:
+        items.append(
+            _finding(
+                "Skipped symlink or mapped folder",
+                "low",
+                2,
+                path.as_posix(),
+                "Check the linked folder by hand",
+            )
+        )
+
+    if sizes.empty:
+        items.append(
+            _finding(
+                "Empty files",
+                "low",
+                1,
+                _empty_evidence(sizes.empty),
+                "Remove them or add content",
+            )
+        )
+
+    items.sort(key=lambda item: (-item["score"], item["title"]))
+    for index, item in enumerate(items, start=1):
+        item["rank"] = index
+    return items
+
+
+def health_score(ranked):
+    """Compute a 0-100 health score from ranked findings."""
+    total = sum(item["score"] for item in ranked)
+    return max(0, 100 - 3 * total)
+
+
+def summary_note(ranked):
+    """Build a short plain-text summary from the top 3 findings' advice."""
+    if not ranked:
+        return "No problems found."
+
+    advices = list(dict.fromkeys(item["advice"].rstrip(".") for item in ranked[:3]))
+    if len(advices) == 1:
+        return f"{advices[0]}."
+    if len(advices) == 2:
+        return f"{advices[0]}. Next: {advices[1]}."
+    return f"{advices[0]}. Next: {advices[1]}; {advices[2]}."
+
+
+def checks(findings):
+    """Summarize root file presence and committed .env count."""
+    root = findings.root_checks
+    revision = findings.env_checks.revision
+    return {
+        "readme": "found" if root.readme is not None else "missing",
+        "licence": "found" if root.license is not None else "missing",
+        "gitignore": "found" if root.gitignore is not None else "missing",
+        "env_tracked": len(revision.env_paths) if revision.available else 0,
+    }

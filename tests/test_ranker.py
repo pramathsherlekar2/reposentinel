@@ -1,0 +1,222 @@
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from checks import ONE_MIB, EnvChecks, Findings, RootChecks, SizeChecks, review
+from git_files import Revision
+from inventory import Inventory, Item, ScanProblem, collect
+from ranker import checks, health_score, rank, summary_note
+
+
+SAMPLES = Path(__file__).resolve().parents[1] / "samples"
+
+
+class RankerSampleTests(unittest.TestCase):
+    def test_samples_good(self):
+        findings = review(collect(SAMPLES / "good"))
+        ranked = rank(findings)
+
+        self.assertFalse(
+            any(item["severity"] in ("critical", "high") for item in ranked)
+        )
+        self.assertGreater(health_score(ranked), 80)
+        self.assertEqual(summary_note(ranked), "No problems found.")
+        self.assertEqual(
+            checks(findings),
+            {
+                "readme": "found",
+                "licence": "found",
+                "gitignore": "found",
+                "env_tracked": 0,
+            },
+        )
+
+    def test_samples_bad(self):
+        findings = review(collect(SAMPLES / "bad"))
+        ranked = rank(findings)
+
+        self.assertEqual(
+            checks(findings),
+            {
+                "readme": "missing",
+                "licence": "missing",
+                "gitignore": "missing",
+                "env_tracked": 0,
+            },
+        )
+        self.assertEqual([item["rank"] for item in ranked], list(range(1, len(ranked) + 1)))
+        self.assertEqual(ranked[0]["severity"], "high")
+        self.assertEqual(ranked[0]["score"], 7)
+        self.assertEqual(ranked[0]["evidence"], "local/.env")
+        self.assertEqual(
+            ranked[0]["advice"],
+            "Add .env to .gitignore before committing",
+        )
+        self.assertEqual([item["score"] for item in ranked], [7, 4, 4, 2])
+        self.assertEqual(health_score(ranked), 49)
+
+        note = summary_note(ranked)
+        for item in ranked[:3]:
+            self.assertIn(item["advice"], note)
+
+
+class RankerRuleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = (Path(self.temp.name) / "repo").resolve()
+        self.root.mkdir()
+
+    def put(self, relative, data=b"ok"):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_on_disk_env_with_gitignore_is_not_high(self):
+        self.put("README.md")
+        self.put("LICENSE")
+        self.put(".gitignore", b".env\n")
+        self.put("local/.env", b"SECRET=1")
+
+        ranked = rank(review(collect(self.root)))
+        self.assertEqual(ranked, [])
+        self.assertEqual(health_score(ranked), 100)
+
+    def test_tracked_env_in_git_and_committed_only(self):
+        inventory = Inventory(self.root)
+        findings = Findings(
+            inventory=inventory,
+            root_checks=RootChecks(Path("README.md"), Path("LICENSE"), Path(".gitignore")),
+            size_checks=SizeChecks(0, 0, 0, 0, [], []),
+            env_checks=EnvChecks(
+                revision=Revision((Path(".env"), Path("config/.env"))),
+                on_disk_only=[],
+                committed_only=[Path("config/.env")],
+                both=[Path(".env")],
+            ),
+        )
+        ranked = rank(findings)
+
+        self.assertEqual(len(ranked), 2)
+        for item in ranked:
+            self.assertEqual(item["severity"], "critical")
+            self.assertEqual(item["score"], 10)
+            self.assertEqual(
+                item["advice"],
+                "Remove it from Git (git rm --cached) and rotate its keys",
+            )
+        self.assertEqual({item["evidence"] for item in ranked}, {".env", "config/.env"})
+        self.assertEqual(checks(findings)["env_tracked"], 2)
+        self.assertEqual(health_score(ranked), 40)
+
+    def test_git_head_tracked_env_integration(self):
+        if shutil.which("git") is None:
+            self.skipTest("git is not installed")
+        self.put("README.md")
+        self.put("LICENSE")
+        self.put(".gitignore", b"*.log\n")
+        self.put("config/.env", b"KEY=123")
+        for args in (
+            ["init", "-q"],
+            ["add", "README.md", "LICENSE", ".gitignore", "config/.env"],
+            [
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-qm",
+                "init",
+            ],
+        ):
+            subprocess.run(["git", "-C", os.fspath(self.root), *args], check=True)
+
+        findings = review(collect(self.root))
+        ranked = rank(findings)
+        self.assertEqual(checks(findings)["env_tracked"], 1)
+        self.assertEqual(ranked[0]["severity"], "critical")
+        self.assertEqual(ranked[0]["score"], 10)
+        self.assertEqual(ranked[0]["evidence"], "config/.env")
+
+    def test_over_limit_empty_problems_and_links(self):
+        empty_items = [
+            Item(Path("a/one.txt"), 0, False),
+            Item(Path("b/two.txt"), 0, False),
+            Item(Path("c/three.txt"), 0, False),
+            Item(Path("d/four.txt"), 0, False),
+        ]
+        big_item = Item(Path("assets/bundle.bin"), ONE_MIB + 1, False)
+        inventory = Inventory(
+            root=self.root,
+            entries=[*empty_items, big_item],
+            skipped_links=[Path("vendor/link")],
+            problems=[ScanProblem(Path("locked/secret.txt"), "read details", "permission denied")],
+        )
+        findings = Findings(
+            inventory=inventory,
+            root_checks=RootChecks(Path("README.md"), Path("LICENSE"), Path(".gitignore")),
+            size_checks=SizeChecks(
+                candidates=5,
+                largest=ONE_MIB + 1,
+                on_disk=ONE_MIB + 1,
+                regular_count=5,
+                empty=empty_items,
+                over_limit=[big_item],
+            ),
+            env_checks=EnvChecks(
+                revision=Revision((), "No Git checkout here."),
+                on_disk_only=[],
+                committed_only=[],
+                both=[],
+            ),
+        )
+        ranked = rank(findings)
+
+        self.assertEqual([item["score"] for item in ranked], [6, 3, 2, 1])
+        self.assertEqual([item["rank"] for item in ranked], [1, 2, 3, 4])
+
+        self.assertEqual(ranked[0]["severity"], "high")
+        self.assertEqual(ranked[0]["evidence"], "assets/bundle.bin")
+
+        self.assertEqual(ranked[1]["severity"], "medium")
+        self.assertEqual(ranked[1]["advice"], "Check these files by hand; they could not be read")
+
+        self.assertEqual(ranked[2]["severity"], "low")
+        self.assertEqual(ranked[2]["evidence"], "vendor/link")
+        self.assertEqual(ranked[2]["advice"], "Check the linked folder by hand")
+
+        self.assertEqual(ranked[3]["severity"], "low")
+        self.assertIn("4", ranked[3]["evidence"])
+        self.assertIn("a/one.txt", ranked[3]["evidence"])
+        self.assertIn("b/two.txt", ranked[3]["evidence"])
+        self.assertIn("c/three.txt", ranked[3]["evidence"])
+        self.assertNotIn("d/four.txt", ranked[3]["evidence"])
+        self.assertEqual(ranked[3]["advice"], "Remove them or add content")
+
+    def test_health_score_floor_and_summary_note(self):
+        many = [
+            {
+                "rank": i,
+                "title": f"Item {i}",
+                "severity": "critical",
+                "score": 10,
+                "evidence": f"f{i}/.env",
+                "advice": f"Fix {i}",
+            }
+            for i in range(1, 6)
+        ]
+        self.assertEqual(health_score(many), 0)
+        note = summary_note(many)
+        self.assertIn("Fix 1", note)
+        self.assertIn("Fix 2", note)
+        self.assertIn("Fix 3", note)
+        self.assertNotIn("Fix 4", note)
+        self.assertEqual(summary_note([]), "No problems found.")
+
+
+if __name__ == "__main__":
+    unittest.main()
