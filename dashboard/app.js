@@ -3,7 +3,11 @@
 
   const RING_CIRCUMFERENCE = 2 * Math.PI * 46; // 289.0265
   const VALID_SEVERITIES = ["critical", "high", "medium", "low"];
+  const ALLOWED_FOLDERS = new Set(["good", "bad", "messy"]);
+
   let latestData = null;
+  let selectedFolder = "messy";
+  let isScanning = false;
 
   function formatNumber(val) {
     return typeof val === "number" && Number.isFinite(val) ? String(val) : "—";
@@ -56,13 +60,111 @@
     return svg;
   }
 
+  function setSelectedFolderUI(folderName) {
+    if (ALLOWED_FOLDERS.has(folderName)) {
+      selectedFolder = folderName;
+    }
+
+    document.querySelectorAll(".folder-btn").forEach((btn) => {
+      const isMatch = btn.dataset.folder === selectedFolder;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-pressed", String(isMatch));
+      if (isMatch) {
+        btn.style.backgroundColor = "var(--mint)";
+        btn.style.color = "var(--plum)";
+        btn.style.borderColor = "var(--mint)";
+        btn.style.fontWeight = "600";
+        btn.style.opacity = "1";
+      } else {
+        btn.style.backgroundColor = "";
+        btn.style.color = "";
+        btn.style.borderColor = "";
+        btn.style.fontWeight = "";
+        btn.style.opacity = "";
+      }
+    });
+  }
+
+  function setControlsEnabled(enabled) {
+    document.querySelectorAll(".folder-btn").forEach((btn) => {
+      btn.disabled = !enabled;
+      btn.style.cursor = enabled ? "pointer" : "not-allowed";
+      if (!enabled) {
+        btn.style.opacity = "0.65";
+      } else if (btn.dataset.folder !== selectedFolder) {
+        btn.style.opacity = "0.95";
+      }
+    });
+
+    const runBtn = document.getElementById("run-scan-btn");
+    if (runBtn) {
+      runBtn.disabled = !enabled;
+      runBtn.textContent = enabled ? "Run scan" : "Scanning…";
+    }
+
+    const compareBtn = document.getElementById("compare-btn");
+    if (compareBtn) {
+      compareBtn.disabled = !enabled;
+    }
+  }
+
+  function showFindingsNotice(message, variant) {
+    const findingsList = document.getElementById("findings-list");
+    findingsList.replaceChildren();
+
+    const box = document.createElement("div");
+    box.className = "finding-card";
+    box.style.alignItems = "center";
+
+    if (variant === "success") {
+      box.style.backgroundColor = "var(--sev-low-tint)";
+      box.style.borderColor = "var(--sev-low)";
+      box.style.color = "var(--sev-low)";
+
+      const check = document.createElement("span");
+      check.textContent = "✓";
+      check.style.fontWeight = "700";
+      check.style.fontSize = "16px";
+      check.setAttribute("aria-hidden", "true");
+
+      const text = document.createElement("span");
+      text.style.fontWeight = "600";
+      text.textContent = message;
+
+      box.appendChild(check);
+      box.appendChild(text);
+    } else if (variant === "error") {
+      box.style.backgroundColor = "var(--sev-critical-tint)";
+      box.style.borderColor = "var(--sev-critical)";
+      box.style.color = "var(--sev-critical)";
+
+      const text = document.createElement("span");
+      text.style.fontWeight = "600";
+      text.textContent = message;
+      box.appendChild(text);
+    } else {
+      const text = document.createElement("span");
+      text.className = "empty-state";
+      text.style.fontWeight = "600";
+      text.textContent = message;
+      box.appendChild(text);
+    }
+
+    findingsList.appendChild(box);
+  }
+
   function render(rawData) {
     const data = rawData && typeof rawData === "object" ? rawData : {};
     latestData = data;
 
-    // 1. Header breadcrumb & Sample data pill
-    const folderText = typeof data.folder === "string" && data.folder.trim() ? data.folder : "—";
+    // 1. Header breadcrumb, active sidebar button & Sample data pill
+    const folderText = typeof data.folder === "string" && data.folder.trim() ? data.folder.trim() : "—";
     document.getElementById("breadcrumb").textContent = `Scans / ${folderText}`;
+
+    const shortFolder = folderText.split("/").pop();
+    if (ALLOWED_FOLDERS.has(shortFolder)) {
+      setSelectedFolderUI(shortFolder);
+    }
 
     const samplePill = document.getElementById("sample-pill");
     if (data.simulated === true) {
@@ -163,10 +265,7 @@
     findingsList.replaceChildren();
 
     if (findings.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "empty-state";
-      empty.textContent = "No findings reported.";
-      findingsList.appendChild(empty);
+      showFindingsNotice("No problems found", "success");
     } else {
       findings.forEach((item) => {
         const sev = normalizeSeverity(item.severity);
@@ -343,11 +442,87 @@
   function showLoadError() {
     const banner = document.getElementById("error-banner");
     banner.textContent =
-      "Couldn't load data. Run python -m http.server 8000 in the dashboard folder.";
+      "Couldn't load data. Run python dashboard.py in the dashboard folder.";
     banner.classList.remove("hidden");
   }
 
+  async function scanFolder(folderName) {
+    if (isScanning || !ALLOWED_FOLDERS.has(folderName)) {
+      return;
+    }
+
+    isScanning = true;
+    setSelectedFolderUI(folderName);
+    document.getElementById("breadcrumb").textContent = `Scans / samples/${folderName}`;
+    showFindingsNotice("Scanning…", "loading");
+    setControlsEnabled(false);
+
+    try {
+      const response = await fetch(`/scan?folder=${encodeURIComponent(folderName)}`, {
+        cache: "no-store"
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (_) {
+        payload = null;
+      }
+
+      if (!response.ok || (payload && typeof payload.error === "string")) {
+        const reason =
+          payload && typeof payload.error === "string"
+            ? payload.error
+            : `HTTP ${response.status}`;
+        throw new Error(reason);
+      }
+
+      if (!payload || typeof payload !== "object") {
+        throw new Error("Invalid response from scanner");
+      }
+
+      const banner = document.getElementById("error-banner");
+      banner.classList.add("hidden");
+      banner.textContent = "";
+
+      render(payload);
+    } catch (err) {
+      const message = err && err.message ? err.message : "Request failed";
+      showFindingsNotice(`Scan failed: ${message}`, "error");
+    } finally {
+      isScanning = false;
+      setControlsEnabled(true);
+      setSelectedFolderUI(selectedFolder);
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    const folderButtons = document.querySelectorAll(".folder-btn");
+    folderButtons.forEach((btn) => {
+      btn.disabled = false;
+      btn.removeAttribute("title");
+      btn.style.cursor = "pointer";
+      btn.style.opacity = "0.95";
+      btn.addEventListener("click", () => {
+        const folder = btn.dataset.folder;
+        if (folder) {
+          scanFolder(folder);
+        }
+      });
+    });
+
+    const runBtn = document.getElementById("run-scan-btn");
+    runBtn.disabled = false;
+    runBtn.addEventListener("click", () => {
+      scanFolder(selectedFolder);
+    });
+
+    const compareBtn = document.getElementById("compare-btn");
+    compareBtn.disabled = false;
+    compareBtn.addEventListener("click", () => {
+      scanFolder("good");
+    });
+
     const copyBtn = document.getElementById("copy-pr-btn");
     copyBtn.addEventListener("click", async () => {
       if (!latestData) return;
@@ -363,7 +538,7 @@
       }, 2000);
     });
 
-    fetch("sample.json")
+    fetch("sample.json", { cache: "no-store" })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
