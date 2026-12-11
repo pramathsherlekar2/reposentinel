@@ -1,0 +1,50 @@
+{
+  "folder": "samples/messy",
+  "simulated": true,
+  "health_score": 45,
+  "files_scanned": 38,
+  "folders_opened": 6,
+  "checks": {
+    "readme": "missing",
+    "licence": "found",
+    "gitignore": "found",
+    "env_tracked": 1
+  },
+  "findings": [
+    {
+      "rank": 1,
+      "title": ".env file tracked in Git",
+      "severity": "critical",
+      "score": 10,
+      "evidence": "config/.env is in HEAD",
+      "advice": "Remove it from Git (git rm --cached) and rotate its keys"
+    },
+    {
+      "rank": 2,
+      "title": "Large file over 1 MiB",
+      "severity": "high",
+      "score": 6,
+      "evidence": "data/export.csv, 4.2 MiB",
+      "advice": "Move it out of the repo or add it to .gitignore"
+    },
+    {
+      "rank": 3,
+      "title": "README is missing",
+      "severity": "medium",
+      "score": 4,
+      "evidence": "No README file at the folder root",
+      "advice": "Add a README that says what the project does and how to run it"
+    },
+    {
+      "rank": 4,
+      "title": "Linked folder not scanned",
+      "severity": "low",
+      "score": 2,
+      "evidence": "exports/ is a link",
+      "advice": "Check the linked folder by hand"
+    }
+  ],
+  "passed": ["Licence found", ".gitignore found"],
+  "summary_note": "Fix the tracked .env file first and rotate its keys. Then move the large CSV out of the repo and add a README.",
+  "not_checked": ["Code quality", "Whether tests pass", "What .env files contain"]
+}
