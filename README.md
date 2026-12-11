@@ -47,6 +47,7 @@ The workflow in `.github/workflows/reposentinel.yml` runs the tests and this com
 
 - Whether a README, licence, and `.gitignore` are present at the root
 - `.env` files present on disk or tracked in Git (by name only)
+- Possible secrets in text files under 1 MiB: AWS, GitHub and `sk-` style keys, private key headers, and quoted passwords, secrets, API keys and tokens. Only the first 4 characters are shown. `.env` files, `docs/` and `tests/` are not searched, and no match does not prove there are no secrets
 - Files over 1 MiB and empty files
 - Linked folders it did not scan
 - Folders or entries it could not read
@@ -61,7 +62,7 @@ The workflow in `.github/workflows/reposentinel.yml` runs the tests and this com
 
 ## Privacy
 
-RepoSentinel reads file names and sizes only and never opens `.env` contents. The dashboard binds to `127.0.0.1` only and only scans the bundled sample folders.
+RepoSentinel opens text files under 1 MiB to look for secrets, never opens `.env` files, and never prints a full secret. Nothing is sent anywhere. The dashboard binds to `127.0.0.1` only and only scans the bundled sample and demo folders.
 
 ## Built on
 
@@ -92,7 +93,7 @@ as the argument. Add `--full` to see paths past the first ten in each list.
 The size cutoff is 1 MiB.
 
 If Git is available, it checks which .env paths are in HEAD. For a plain
-folder it only shows what's on disk. The tool reads names, never .env contents.
+folder it only shows what's on disk. The tool searches other text files for secrets, but never reads .env contents.
 
 Exit 0 is a completed scan, 1 is a read problem or a `--fail-on` match, and 2 is a bad argument.
 For my small set of checks, run `python -B -m unittest discover -s tests`.

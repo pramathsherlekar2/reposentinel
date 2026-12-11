@@ -64,5 +64,7 @@ Shared by the text report, the --json output and the dashboard.
 
 \- findings are sorted by score, highest first
 
-\- simulated is true for the bundled sample folders
+\- simulated is true for the bundled sample and demo folders
+
+\- "Possible secret in code" findings are critical, score 10, with evidence "<file>:<line> <first 4 characters>****"; the full value is never output
 

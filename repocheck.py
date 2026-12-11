@@ -88,7 +88,10 @@ def json_report(root, results):
         if root != repo_dir and root.is_relative_to(repo_dir)
         else root.as_posix()
     )
-    simulated = root != samples_dir and root.is_relative_to(samples_dir)
+    simulated = any(
+        root != bundled and root.is_relative_to(bundled)
+        for bundled in (samples_dir, repo_dir / "demo")
+    )
     ranked = rank(results)
     check_status = checks(results)
     passed = []

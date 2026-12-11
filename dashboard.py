@@ -8,7 +8,13 @@ from urllib.parse import parse_qs, urlsplit
 
 HOST = "127.0.0.1"
 PORT = 8000
-ALLOWED_FOLDERS = frozenset({"good", "bad", "messy"})
+# The only folders a request can scan: names map to fixed paths.
+ALLOWED_FOLDERS = {
+    "good": "samples/good",
+    "bad": "samples/bad",
+    "messy": "samples/messy",
+    "demo": "demo/leaky-app",
+}
 PROJECT_ROOT = Path(__file__).resolve().parent
 DASHBOARD_DIR = PROJECT_ROOT / "dashboard"
 SCAN_TIMEOUT_SECONDS = 30
@@ -38,10 +44,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"error": "Unknown folder"})
             return
 
-        folder_name = values[0]
+        folder = ALLOWED_FOLDERS[values[0]]
         try:
             result = subprocess.run(
-                [sys.executable, "repocheck.py", f"samples/{folder_name}", "--json"],
+                [sys.executable, "repocheck.py", folder, "--json"],
                 cwd=PROJECT_ROOT,
                 capture_output=True,
                 text=True,

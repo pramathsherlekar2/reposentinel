@@ -88,6 +88,23 @@ def rank(findings):
                 )
             )
 
+    for hit in findings.secrets:
+        items.append(
+            _finding(
+                "Possible secret in code",
+                "critical",
+                10,
+                f"{hit.relative.as_posix()}:{hit.line} {hit.preview}",
+                "Remove it from the code, load it from an environment variable, and rotate it",
+                [
+                    "Rotate the key or password, and treat the old one as exposed.",
+                    "Replace it in the code with a value read from an environment variable.",
+                    "Commit the change; remember Git history still holds the old value.",
+                    ENV_GUIDE_STEP,
+                ],
+            )
+        )
+
     for entry in sizes.over_limit:
         items.append(
             _finding(
