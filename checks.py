@@ -70,7 +70,7 @@ def root_docs(files):
 
 
 def size_notes(entries, files):
-    largest = max(item.length for item in entries)
+    largest = max((item.length for item in entries), default=0)
     oversized = [item for item in entries if item.length > ONE_MIB]
     # oversized.sort(key=lambda entry: entry.relative)
     oversized.sort(key=lambda entry: (-entry.length, path_order(entry.relative)))
