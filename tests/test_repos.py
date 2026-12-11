@@ -43,6 +43,11 @@ class FolderTests(unittest.TestCase):
         self.put("empty.txt", b"")
         self.assertEqual(self.results().size_checks.empty[0].relative, Path("empty.txt"))
 
+    def test_empty_folder(self):
+        sizes = self.results().size_checks
+        self.assertEqual(sizes.candidates, 0)
+        self.assertEqual(sizes.largest, 0)
+
     def test_strict_size_cutoff(self):
         self.put("docs/equal.bin", b"x" * ONE_MIB)
         self.put("docs/over.bin", b"x" * (ONE_MIB + 1))
