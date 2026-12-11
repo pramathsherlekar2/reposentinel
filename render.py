@@ -86,6 +86,10 @@ def problem_notes(problem):
     return f"{display(problem.relative)}: {problem.operation} ({problem.reason})"
 
 
+def link_note(path):
+    return f"Not scanned: link  {display(path)}"
+
+
 def coverage_rows(inventory, full):
     lines = [
         "Scan coverage",
@@ -93,12 +97,14 @@ def coverage_rows(inventory, full):
     ]
     rows = (
         ("Skipped folders", inventory.ignored_folders, display),
-        ("Skipped links", inventory.skipped_links, display),
+        ("Skipped links", inventory.skipped_links, link_note),
         ("Skipped special entries", inventory.skipped_special, display),
         ("Read problems", inventory.problems, problem_notes),
     )
     for title, items, formatter in rows:
-        lines.extend(group(title, items, formatter, full))
+        # Every link is named: whatever sits behind one was never looked at.
+        show_all = full or items is inventory.skipped_links
+        lines.extend(group(title, items, formatter, show_all))
     return lines
 
 

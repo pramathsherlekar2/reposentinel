@@ -79,6 +79,29 @@ class FolderTests(unittest.TestCase):
         self.assertEqual(findings.size_checks.over_limit, [])
         self.assertRegex(report_text(findings), r"Files checked +1\b")
 
+    def check_link_is_reported(self):
+        report = report_text(self.results())
+        self.assertRegex(report, r"Not scanned: link +again\b")
+        self.assertNotIn("again/record.txt", report)
+        self.assertEqual(len(collect(self.root).files), 1)
+
+    def test_symlinked_folder_is_reported(self):
+        self.put("archive/record.txt")
+        try:
+            (self.root / "again").symlink_to("archive", target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"cannot create a symlink here: {exc}")
+        self.check_link_is_reported()
+
+    @unittest.skipUnless(os.name == "nt", "junctions are a Windows feature")
+    def test_junction_is_reported(self):
+        import _winapi
+
+        self.put("archive/record.txt")
+        _winapi.CreateJunction(str(self.root / "archive"), str(self.root / "again"))
+        self.addCleanup(os.rmdir, self.root / "again")
+        self.check_link_is_reported()
+
     def test_unprintable_in_console_encoding(self):
         self.put("\u65e5\u672c.txt", b"")
         proc = subprocess.run(
