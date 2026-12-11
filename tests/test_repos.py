@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from checks import ONE_MIB, review
@@ -64,6 +65,19 @@ class FolderTests(unittest.TestCase):
         report = report_text(self.results())
         self.assertNotIn("Entries checked", report)
         self.assertRegex(report, r"Largest file +3 bytes")
+
+    def test_size_section_with_file_and_subfolder(self):
+        self.put("notes.txt", b"abc")
+        (self.root / "docs").mkdir()
+        inventory = collect(self.root)
+        # Folder sizes vary by system, so give this one a size over the limit.
+        inventory.entries = [
+            replace(item, length=ONE_MIB + 1) if item.directory else item
+            for item in inventory.entries
+        ]
+        findings = review(inventory)
+        self.assertEqual(findings.size_checks.over_limit, [])
+        self.assertRegex(report_text(findings), r"Files checked +1\b")
 
     def test_unprintable_in_console_encoding(self):
         self.put("\u65e5\u672c.txt", b"")

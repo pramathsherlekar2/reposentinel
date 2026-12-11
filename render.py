@@ -54,8 +54,8 @@ def file_details(item):
 def sizes_rows(checks, full):
     lines = [
         "File sizes",
+        row("Files checked", f"{checks.regular_count:,}"),
         row("Largest file", f"{checks.largest:,} bytes"),
-        row("Regular files found", f"{checks.regular_count:,}"),
         row("Regular file bytes", f"{checks.on_disk:,}"),
     ]
     lines.extend(group("Over 1 MiB", checks.over_limit, file_details, full))
