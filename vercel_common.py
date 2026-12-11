@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qs
 
+sys.dont_write_bytecode = True
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -38,6 +39,8 @@ def run_allowed_scan(handler, query):
     try:
         root = folder_arg(target)
         inventory = collect(root)
+        results = review(inventory)
+        return name, json_report(root, results)
     except ScanError as exc:
         send_json(handler, 500, {"error": str(exc)[:160]})
         return None
@@ -48,6 +51,3 @@ def run_allowed_scan(handler, query):
     except Exception as exc:
         send_json(handler, 500, {"error": f"{type(exc).__name__}: {exc}"[:160]})
         return None
-
-    results = review(inventory)
-    return name, json_report(root, results)

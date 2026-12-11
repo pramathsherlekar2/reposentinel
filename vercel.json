@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/*.py": {
-      "includeFiles": "{samples/**,demo/**}"
+      "includeFiles": "{*.py,samples/**,demo/**,docs/**}"
     }
   },
   "rewrites": [
