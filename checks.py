@@ -58,6 +58,17 @@ class Findings:
     size_checks: SizeChecks
     env_checks: EnvChecks
 
+    @property
+    def has_tests(self):
+        return any(is_test_entry(item) for item in self.inventory.entries)
+
+
+def is_test_entry(item):
+    name = item.relative.name
+    if item.directory:
+        return name.casefold() in ("tests", "test")
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
 
 def first_match(casefolded, names):
     return next((casefolded[name] for name in names if name in casefolded), None)

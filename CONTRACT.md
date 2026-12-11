@@ -18,6 +18,9 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20; "files\_scanned": 38,
 
+  "checks": {"readme": "found", "licence": "found", "gitignore": "found",
+             "tests": "missing", "env_tracked": 1},
+
 &#x20; "findings": \[
 
 &#x20;   {"rank": 1, "title": ".env file tracked in Git", "severity": "critical", "score": 10,
@@ -39,6 +42,8 @@ Shared by the text report, the --json output and the dashboard.
 ```
 
 
+
+\- checks.tests is "found" or "missing": found means a folder named tests or test (any letter case, any depth), or a file named test_*.py or *_test.py. Skipped folders and links are not searched.
 
 \- severity is one of: critical, high, medium, low
 

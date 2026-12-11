@@ -28,13 +28,15 @@ class RankerSampleTests(unittest.TestCase):
             any(item["severity"] in ("critical", "high") for item in ranked)
         )
         self.assertGreater(health_score(ranked), 80)
-        self.assertEqual(summary_note(ranked), "No problems found.")
+        self.assertEqual([item["title"] for item in ranked], ["No tests found"])
+        self.assertEqual(health_score(ranked), 94)
         self.assertEqual(
             checks(findings),
             {
                 "readme": "found",
                 "licence": "found",
                 "gitignore": "found",
+                "tests": "missing",
                 "env_tracked": 0,
             },
         )
@@ -49,6 +51,7 @@ class RankerSampleTests(unittest.TestCase):
                 "readme": "missing",
                 "licence": "missing",
                 "gitignore": "missing",
+                "tests": "missing",
                 "env_tracked": 0,
             },
         )
@@ -60,8 +63,8 @@ class RankerSampleTests(unittest.TestCase):
             ranked[0]["advice"],
             "Add .env to .gitignore before committing",
         )
-        self.assertEqual([item["score"] for item in ranked], [7, 4, 4, 2])
-        self.assertEqual(health_score(ranked), 49)
+        self.assertEqual([item["score"] for item in ranked], [7, 4, 4, 2, 2])
+        self.assertEqual(health_score(ranked), 43)
 
         note = summary_note(ranked)
         for item in ranked[:3]:
@@ -86,13 +89,14 @@ class RankerRuleTests(unittest.TestCase):
         self.put("LICENSE")
         self.put(".gitignore", b".env\n")
         self.put("local/.env", b"SECRET=1")
+        self.put("tests/notes.txt")
 
         ranked = rank(review(collect(self.root)))
         self.assertEqual(ranked, [])
         self.assertEqual(health_score(ranked), 100)
 
     def test_tracked_env_in_git_and_committed_only(self):
-        inventory = Inventory(self.root)
+        inventory = Inventory(self.root, entries=[Item(Path("tests"), 0, True)])
         findings = Findings(
             inventory=inventory,
             root_checks=RootChecks(Path("README.md"), Path("LICENSE"), Path(".gitignore")),
@@ -157,7 +161,7 @@ class RankerRuleTests(unittest.TestCase):
         big_item = Item(Path("assets/bundle.bin"), ONE_MIB + 1, False)
         inventory = Inventory(
             root=self.root,
-            entries=[*empty_items, big_item],
+            entries=[*empty_items, big_item, Item(Path("tests"), 0, True)],
             skipped_links=[Path("vendor/link")],
             problems=[ScanProblem(Path("locked/secret.txt"), "read details", "permission denied")],
         )
@@ -221,6 +225,53 @@ class RankerRuleTests(unittest.TestCase):
         self.assertIn("Fix 3", note)
         self.assertNotIn("Fix 4", note)
         self.assertEqual(summary_note([]), "No problems found.")
+
+
+class TestsCheckTests(unittest.TestCase):
+    def scan(self, *files):
+        with tempfile.TemporaryDirectory() as temp:
+            root = (Path(temp) / "project").resolve()
+            root.mkdir()
+            for relative in files:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"ok")
+            proc = subprocess.run(
+                [sys.executable, os.fspath(SCRIPT), os.fspath(root), "--json"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return json.loads(proc.stdout), report_text(review(collect(root)))
+
+    def test_tests_found(self):
+        for relative in (
+            "tests/notes.txt",
+            "src/pkg/Test/notes.txt",
+            "src/test_app.py",
+            "app_test.py",
+        ):
+            with self.subTest(relative=relative):
+                data, text = self.scan(relative)
+                self.assertEqual(data["checks"]["tests"], "found")
+                self.assertIn("Tests found", data["passed"])
+                self.assertNotIn("No tests found", [item["title"] for item in data["findings"]])
+                self.assertRegex(text, r"Tests \(any folder\) +found")
+
+    def test_tests_missing(self):
+        # None of these count: wrong names, a file called "tests", a skipped folder.
+        data, text = self.scan(
+            "testing/app.py", "contest.py", "tests", "node_modules/pkg/tests/a.js"
+        )
+        self.assertEqual(data["checks"]["tests"], "missing")
+        self.assertNotIn("Tests found", data["passed"])
+        self.assertRegex(text, r"Tests \(any folder\) +missing")
+        finding = next(item for item in data["findings"] if item["title"] == "No tests found")
+        self.assertEqual((finding["severity"], finding["score"]), ("low", 2))
+        self.assertEqual(finding["evidence"], "No tests/ folder or test_*.py files in project")
+        self.assertEqual(
+            finding["advice"], "Ask the author how this code is checked before merging."
+        )
 
 
 class RepocheckJsonTests(unittest.TestCase):
@@ -293,7 +344,7 @@ class ReportReviewFirstTests(unittest.TestCase):
         sections = text.split("\n\n")
 
         self.assertEqual(sections[0], "Repo health for bad")
-        self.assertTrue(sections[1].startswith("Review first\nHealth score: 49/100\n"))
+        self.assertTrue(sections[1].startswith("Review first\nHealth score: 43/100\n"))
         self.assertIn("1. [HIGH \u00b7 7] .env file present without .gitignore", sections[1])
         self.assertIn("   Evidence: local/.env", sections[1])
         self.assertIn("   Fix: Add .env to .gitignore before committing", sections[1])
@@ -307,16 +358,14 @@ class ReportReviewFirstTests(unittest.TestCase):
         self.assertTrue(sections[5].startswith("Scan coverage\n"))
         self.assertTrue(sections[6].startswith("Summary: "))
 
-    def test_samples_good_shows_no_problems_in_review_first(self):
+    def test_samples_good_shows_missing_tests_in_review_first(self):
         findings = review(collect(SAMPLES / "good"))
         text = report_text(findings)
         sections = text.split("\n\n")
 
         self.assertEqual(sections[0], "Repo health for good")
-        self.assertEqual(
-            sections[1],
-            "Review first\nHealth score: 100/100\nNo problems found.",
-        )
+        self.assertTrue(sections[1].startswith("Review first\nHealth score: 94/100\n"))
+        self.assertIn("No tests found", sections[1])
         self.assertTrue(sections[2].startswith("Root files\n"))
         self.assertTrue(sections[-1].startswith("Summary: 3/3 root files"))
 

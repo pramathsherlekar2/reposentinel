@@ -64,6 +64,8 @@ def json_report(root, results):
         passed.append("Licence found")
     if check_status["gitignore"] == "found":
         passed.append(".gitignore found")
+    if check_status["tests"] == "found":
+        passed.append("Tests found")
 
     return {
         "folder": folder,

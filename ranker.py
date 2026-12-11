@@ -111,6 +111,17 @@ def rank(findings):
             )
         )
 
+    if not findings.has_tests:
+        items.append(
+            _finding(
+                "No tests found",
+                "low",
+                2,
+                f"No tests/ folder or test_*.py files in {inventory.root.name}",
+                "Ask the author how this code is checked before merging.",
+            )
+        )
+
     for path in inventory.skipped_links:
         items.append(
             _finding(
@@ -166,5 +177,6 @@ def checks(findings):
         "readme": "found" if root.readme is not None else "missing",
         "licence": "found" if root.license is not None else "missing",
         "gitignore": "found" if root.gitignore is not None else "missing",
+        "tests": "found" if findings.has_tests else "missing",
         "env_tracked": len(revision.env_paths) if revision.available else 0,
     }

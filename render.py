@@ -148,7 +148,8 @@ def report_text(findings: Findings, full=False):
     sections = [
         [title],
         review_rows(findings),
-        basic_rows(findings.root_checks),
+        basic_rows(findings.root_checks)
+        + [row("Tests (any folder)", "found" if findings.has_tests else "missing")],
         sizes_rows(findings.size_checks, full),
         env_rows(findings.env_checks, full),
         coverage_rows(findings.inventory, full),
