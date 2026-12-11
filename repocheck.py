@@ -84,6 +84,9 @@ def json_report(root, results):
 
 
 def main(argv=None):
+    # A redirected Windows console may not be able to print every filename.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = make_parser()
     args = parser.parse_args(argv)
     root = folder_arg(parser, args.folder)
