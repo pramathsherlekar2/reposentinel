@@ -14,7 +14,7 @@ def is_empty(findings):
     )
 
 
-ENV_GUIDE_STEP = "See docs/ENV_GUIDE.md for a safe .env example."
+DONE_STEP = "Done when: re-run RepoSentinel and this finding is gone."
 
 
 def _finding(title, severity, score, evidence, advice, steps):
@@ -62,10 +62,11 @@ def rank(findings):
                 path.as_posix(),
                 "Remove it from Git (git rm --cached) and rotate its keys",
                 [
-                    "Change every key or password in the file; Git history still holds them.",
-                    "Run git rm --cached on the file, which keeps your local copy.",
-                    "Make sure .env is listed in .gitignore, then commit.",
-                    ENV_GUIDE_STEP,
+                    f"Run: git rm --cached {path.as_posix()}  (Git stops tracking it; the file stays on your disk)",
+                    "Add .env to .gitignore at the repository root so Git ignores it going forward.",
+                    "Run: git status  - the .env file should no longer be listed as tracked.",
+                    "If it held real keys, change them now - old values stay in Git history. See docs/ENV_GUIDE.md.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -80,10 +81,11 @@ def rank(findings):
                     path.as_posix(),
                     "Add .env to .gitignore before committing",
                     [
-                        "Create a .gitignore file at the repository root.",
-                        "Add a line that says .env to it.",
-                        "Check that git status no longer lists the file before committing.",
-                        ENV_GUIDE_STEP,
+                        "Create .gitignore at the repository root and add the line: .env",
+                        "Run: git rm --cached <path to .env>  (Git stops tracking it; the file stays on your disk)",
+                        "Run: git status  - the .env file should no longer be listed",
+                        "If it held real keys, change them now - old values stay in Git history. See docs/ENV_GUIDE.md.",
+                        DONE_STEP,
                     ],
                 )
             )
@@ -97,10 +99,10 @@ def rank(findings):
                 f"{hit.relative.as_posix()}:{hit.line} {hit.preview}",
                 "Remove it from the code, load it from an environment variable, and rotate it",
                 [
-                    "Rotate the key or password, and treat the old one as exposed.",
-                    "Replace it in the code with a value read from an environment variable.",
-                    "Commit the change; remember Git history still holds the old value.",
-                    ENV_GUIDE_STEP,
+                    "Revoke or rotate the key at its provider right away (e.g. GitHub > Settings > Developer settings > Tokens).",
+                    'Move the value into .env and read it in code with os.environ["NAME"].',
+                    "Add .env to .gitignore and commit .env.example with the key name only. See docs/ENV_GUIDE.md.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -114,9 +116,9 @@ def rank(findings):
                 entry.relative.as_posix(),
                 "Move it out of the repo or add it to .gitignore",
                 [
-                    "Check whether the project needs this file.",
-                    "If not, delete it or list it in .gitignore.",
-                    "If it is already committed, run git rm --cached on it and commit.",
+                    "Check if the file is really needed in the repository.",
+                    "If not, remove it and add its name to .gitignore; if yes, use Git LFS or a release download.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -130,8 +132,9 @@ def rank(findings):
                 _problem_evidence(inventory.problems),
                 "Check these files by hand; they could not be read",
                 [
-                    "Open each listed entry yourself and check its permissions.",
-                    "Fix the access, then run the scan again.",
+                    "Check permissions on each listed path (e.g. ls -l <path> on macOS/Linux or Properties > Security on Windows).",
+                    "Grant read access to the folder or file, or move unreadable files out of the repository.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -145,9 +148,10 @@ def rank(findings):
                 "No README found at repository root",
                 "Add a README that says what the project does and how to run it",
                 [
-                    "Create README.md at the repository root.",
-                    "Say what the project does.",
-                    "List the commands to install and run it.",
+                    "Preview a template: py repocheck.py <folder copy> --fix readme",
+                    "Fill in: what the project does, how to install, how to run, one example.",
+                    "Commit README.md yourself after reviewing it.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -161,9 +165,9 @@ def rank(findings):
                 "No .gitignore found at repository root",
                 "Add a .gitignore for secrets and build files",
                 [
-                    "Create .gitignore at the repository root.",
-                    "List secret files such as .env.",
-                    "List build output and dependency folders such as node_modules/.",
+                    "Preview: py repocheck.py <folder copy> --fix gitignore",
+                    "Make sure it lists .env, __pycache__/, node_modules/ and *.log",
+                    DONE_STEP,
                 ],
             )
         )
@@ -177,8 +181,10 @@ def rank(findings):
                 "No LICENSE or LICENSE.md found at repository root",
                 "Add a LICENSE so others know how they can use the code",
                 [
-                    "Ask the owner which licence applies.",
-                    "Add a LICENSE file with that licence's text at the repository root.",
+                    "Ask the owner which licence to use (MIT is common for student projects).",
+                    "Copy that licence's full text from choosealicense.com into a file named LICENSE at the root.",
+                    'Commit it: git add LICENSE then git commit -m "Add licence"',
+                    DONE_STEP,
                 ],
             )
         )
@@ -192,9 +198,10 @@ def rank(findings):
                 f"No tests/ folder or test_*.py files in {inventory.root.name}",
                 "Ask the author how this code is checked before merging.",
                 [
-                    "Ask the author how this change was checked.",
-                    "Ask for tests that cover the main behaviour.",
-                    "Run those tests before merging.",
+                    "Ask the author how the change was checked.",
+                    "Request at least one test for the main feature in a tests/ folder (e.g. tests/test_main.py).",
+                    "Run: python -m unittest discover -s tests - merge only if they pass.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -208,8 +215,9 @@ def rank(findings):
                 path.as_posix(),
                 "Check the linked folder by hand",
                 [
-                    "Find where the link points.",
-                    "Check that content by hand, because the scan did not follow it.",
+                    "Inspect where the link points (e.g. ls -la <path> on macOS/Linux or dir /AL on Windows).",
+                    "Check the target folder by hand, or replace the link with real files or a dependency entry.",
+                    DONE_STEP,
                 ],
             )
         )
@@ -223,8 +231,9 @@ def rank(findings):
                 _empty_evidence(sizes.empty),
                 "Remove them or add content",
                 [
-                    "Open the listed files and confirm whether they should be empty.",
-                    "Delete the ones that are not needed.",
+                    "Open each listed file (or check git status) to see if it is unfinished or an intentional marker like __init__.py.",
+                    "Delete unused empty files with git rm <file>, or add the missing content and commit.",
+                    DONE_STEP,
                 ],
             )
         )

@@ -12,6 +12,7 @@ from git_files import Revision
 from inventory import Inventory, Item, ScanProblem, collect
 from ranker import checks, health_score, rank, summary_note
 from render import report_text
+from secret_guard import SecretHit
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -274,7 +275,7 @@ class TestsCheckTests(unittest.TestCase):
         )
 
 
-GUIDE_STEP = "See docs/ENV_GUIDE.md for a safe .env example."
+DONE_STEP = "Done when: re-run RepoSentinel and this finding is gone."
 
 
 class StepsTests(unittest.TestCase):
@@ -297,20 +298,31 @@ class StepsTests(unittest.TestCase):
                 committed_only=[],
                 both=[Path(".env")],
             ),
+            secrets=[SecretHit(Path("app.py"), 4, "ghp_****")],
         )
         return rank(findings)
 
-    def test_every_finding_has_two_to_five_steps(self):
+    def test_every_finding_has_three_to_five_steps_and_done_step(self):
         ranked = self.every_kind_of_finding()
-        self.assertEqual(len({item["title"] for item in ranked}), 10)
+        self.assertEqual(len({item["title"] for item in ranked}), 11)
         for item in ranked:
             with self.subTest(title=item["title"]):
-                self.assertTrue(2 <= len(item["steps"]) <= 5)
+                self.assertTrue(3 <= len(item["steps"]) <= 5)
                 self.assertTrue(all(isinstance(s, str) and s for s in item["steps"]))
-                if item["title"].startswith(".env"):
-                    self.assertEqual(item["steps"][-1], GUIDE_STEP)
-                else:
-                    self.assertNotIn(GUIDE_STEP, item["steps"])
+                self.assertEqual(item["steps"][-1], DONE_STEP)
+
+        by_title = {item["title"]: item["steps"] for item in ranked}
+        self.assertIn("See docs/ENV_GUIDE.md.", " ".join(by_title[".env file tracked in Git"]))
+        self.assertIn(
+            "See docs/ENV_GUIDE.md.",
+            " ".join(by_title[".env file present without .gitignore"]),
+        )
+        self.assertIn("See docs/ENV_GUIDE.md.", " ".join(by_title["Possible secret in code"]))
+        self.assertIn("--fix readme", " ".join(by_title["Missing README"]))
+        self.assertIn("--fix gitignore", " ".join(by_title["Missing .gitignore"]))
+        self.assertIn("choosealicense.com", " ".join(by_title["Missing LICENSE"]))
+        self.assertIn("unittest discover", " ".join(by_title["No tests found"]))
+        self.assertIn("Git LFS", " ".join(by_title["File over 1 MiB"]))
 
     def test_steps_appear_in_json_text_and_note(self):
         outputs = {}

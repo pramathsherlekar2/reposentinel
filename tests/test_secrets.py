@@ -62,7 +62,8 @@ class SecretTests(unittest.TestCase):
         ])
         for item in self.secrets():
             self.assertEqual((item["severity"], item["score"]), ("critical", 10))
-            self.assertEqual(item["steps"][-1], "See docs/ENV_GUIDE.md for a safe .env example.")
+            self.assertIn("docs/ENV_GUIDE.md", " ".join(item["steps"]))
+            self.assertEqual(item["steps"][-1], "Done when: re-run RepoSentinel and this finding is gone.")
 
     def test_quoted_assignment_styles(self):
         self.put("a.py", "\n".join([
