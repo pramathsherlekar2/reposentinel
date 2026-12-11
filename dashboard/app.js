@@ -3,7 +3,64 @@
 
   const RING_CIRCUMFERENCE = 2 * Math.PI * 46; // 289.0265
   const VALID_SEVERITIES = ["critical", "high", "medium", "low"];
-  const ALLOWED_FOLDERS = new Set(["good", "bad", "messy", "demo"]);
+  const FOLDER_PATHS = {
+    good: "samples/good",
+    bad: "samples/bad",
+    messy: "samples/messy",
+    demo: "demo/leaky-app"
+  };
+  const ALLOWED_FOLDERS = new Set(Object.keys(FOLDER_PATHS));
+
+  const VERDICTS = {
+    "BLOCK": {
+      css: "at-risk",
+      badge: "Blocked",
+      headline: "Blocked: fix the critical issues before review"
+    },
+    "NEEDS REVIEW": {
+      css: "attention",
+      badge: "Needs review",
+      headline: "Needs review: clear the high and medium findings first"
+    },
+    "READY FOR HUMAN REVIEW": {
+      css: "healthy",
+      badge: "Ready",
+      headline: "Ready for human review"
+    }
+  };
+
+  // Keys are finding titles from ranker.py. Anything not listed is fixed by hand.
+  const FIXES = {
+    "Missing README": { kinds: ["readme"] },
+    "Missing .gitignore": { kinds: ["gitignore"] },
+    ".env file present without .gitignore": { kinds: ["gitignore", "env-example"] }
+  };
+
+  const HUMAN_CHECKS = {
+    "Code logic": [
+      "Read the changed code and follow the main path from input to output.",
+      "These checks look at file names, sizes and secret patterns, not at what the code does."
+    ],
+    "Security of the code itself": [
+      "Look at how input is validated, who is allowed to do what, and which commands or queries are built from input.",
+      "A pattern scan cannot see an unsafe design."
+    ],
+    "Code quality": [
+      "Check naming, structure and error handling.",
+      "A clean report says nothing about how easy the code is to maintain."
+    ],
+    "Whether tests pass": [
+      "Run the project's own tests and read what they cover.",
+      "The tool only sees whether test files exist. It never runs them."
+    ],
+    "What .env files contain": [
+      "Open each .env file yourself and decide whether the values are real.",
+      "The scan never reads .env values."
+    ]
+  };
+
+  // File names come from the scanned folder, so only plain ones go into a command.
+  const PLAIN_PATH = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 
   const SAFE_SECRETS_EXAMPLE = [
     "APP_NAME=my-project",
@@ -22,6 +79,7 @@
   let latestData = null;
   let selectedFolder = "messy";
   let isScanning = false;
+  let fixedFindings = new Set();
 
   function formatNumber(val) {
     return typeof val === "number" && Number.isFinite(val) ? String(val) : "—";
@@ -94,28 +152,292 @@
     return svg;
   }
 
-  function getFixCommandForFinding(titleText, folderPath) {
-    const t = String(titleText || "").toLowerCase();
-    const targetFolder =
-      typeof folderPath === "string" && folderPath.trim()
-        ? `${folderPath.trim()}_copy`
-        : "samples/messy_copy";
+  function envFolder(evidence) {
+    const parts = String(evidence || "").split("/");
+    parts.pop();
+    const folder = parts.join("/");
+    if (!folder) return "";
+    return PLAIN_PATH.test(folder) && !parts.includes("..") ? folder : null;
+  }
 
-    if (t.includes("readme") && t.includes("missing")) {
-      return `py repocheck.py ${targetFolder} --fix readme --apply`;
+  function getFixPlan(finding, folderKey) {
+    const fix = FIXES[finding && finding.title];
+    const source = FOLDER_PATHS[folderKey];
+    if (!fix || !source) return null;
+
+    const name = source.split("/").pop();
+    const root = `work\\${name}`;
+    const targets = [];
+    for (const kind of fix.kinds) {
+      let target = root;
+      if (kind === "env-example") {
+        // The fixer reads .env at the top of the folder it is given.
+        const inner = envFolder(finding.evidence);
+        if (inner === null) return null;
+        if (inner) target = `${root}\\${inner.replace(/\//g, "\\")}`;
+      }
+      targets.push(`py repocheck.py ${target} --fix ${kind}`);
     }
-    if (t.includes(".gitignore") && t.includes("missing")) {
-      return `py repocheck.py ${targetFolder} --fix gitignore --apply`;
+
+    return {
+      copy: `Copy-Item -Recurse ${source.replace(/\//g, "\\")} ${root}`,
+      preview: targets.join("\n"),
+      apply: targets.map((command) => `${command} --apply`).join("\n"),
+      root
+    };
+  }
+
+  async function copyText(button, text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied";
+    } catch (_) {
+      button.textContent = "Copy failed";
     }
-    if (t.includes(".env")) {
-      return `py repocheck.py ${targetFolder} --fix env --apply`;
+    setTimeout(() => {
+      button.textContent = label;
+    }, 2000);
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildFixBox(finding) {
+    const plan = getFixPlan(finding, selectedFolder);
+    if (!plan) {
+      return element("p", "fix-manual", "Manual fix, see steps");
     }
-    return null;
+
+    const box = element("div", "fix-cmd-box");
+    [
+      ["1. Copy the folder (once)", plan.copy],
+      ["2. Preview", plan.preview],
+      ["3. Apply", plan.apply]
+    ].forEach(([label, command]) => {
+      const header = element("div", "fix-cmd-header");
+      const button = element("button", "btn btn-secondary btn-sm", "Copy");
+      button.type = "button";
+      button.setAttribute("aria-label", `Copy: ${label}`);
+      button.addEventListener("click", () => copyText(button, command, "Copy"));
+      header.append(element("span", "fix-cmd-label", label), button);
+      box.append(header, element("code", "fix-cmd-code fix-cmd-lines", command));
+    });
+    box.append(element(
+      "p",
+      "fix-cmd-note",
+      `Run these in PowerShell from the project folder. samples/ and demo/ are shared, so the fix is made on a copy. If ${plan.root} already exists, skip step 1.`
+    ));
+    return box;
   }
 
   function hasSecretTopic(titleText) {
     const t = String(titleText || "").toLowerCase();
     return t.includes(".env") || t.includes("secret");
+  }
+
+  function projectedResult(findings) {
+    const left = findings.filter((_, index) => !fixedFindings.has(index));
+    const total = left.reduce((sum, item) => sum + (Number(item.score) || 0), 0);
+    const has = (level) => left.some((item) => normalizeSeverity(item.severity) === level);
+    let verdict = "READY FOR HUMAN REVIEW";
+    if (has("critical")) verdict = "BLOCK";
+    else if (has("high") || has("medium")) verdict = "NEEDS REVIEW";
+    return { score: Math.max(0, 100 - 3 * total), verdict };
+  }
+
+  function updateWhatIf(findings) {
+    const panel = document.getElementById("whatif-panel");
+    panel.classList.toggle("hidden", findings.length === 0);
+    if (findings.length === 0) return;
+    const now = latestData && latestData.health_score;
+    const projected = projectedResult(findings);
+    document.getElementById("whatif-now").textContent = `Now: ${formatNumber(now)}/100`;
+    document.getElementById("whatif-score").textContent = `If fixed: ${projected.score}/100`;
+    document.getElementById("whatif-verdict").textContent = `Verdict would be: ${projected.verdict}`;
+  }
+
+  function humanHints(findings) {
+    const hints = [];
+    findings.forEach((item) => {
+      const title = String(item.title || "");
+      const evidence = String(item.evidence || "");
+      if (title.startsWith(".env file")) {
+        hints.push([
+          `Open ${evidence} and confirm whether the values are real`,
+          "Real values must be rotated; made-up ones only need to be kept out of Git."
+        ]);
+      } else if (title === "Possible secret in code") {
+        hints.push([
+          `Confirm with the owner that the key was revoked (${evidence})`,
+          "Deleting the line does not revoke a key, and Git history can still hold it."
+        ]);
+      } else if (title === "No tests found") {
+        hints.push([
+          "Run the main feature by hand before approving",
+          "With no test files, nothing else shows that it works."
+        ]);
+      } else if (title === "Skipped symlink or mapped folder") {
+        hints.push([`Look inside the linked folder ${evidence}`, "The scan did not follow it."]);
+      } else if (title === "Unreadable entries during scan") {
+        hints.push([`Open what could not be read (${evidence})`, "It was not checked at all."]);
+      }
+    });
+    return hints;
+  }
+
+  function renderHumanList(notChecked, findings) {
+    const list = document.getElementById("human-list");
+    list.replaceChildren();
+    const entries = humanHints(findings).concat(notChecked.map((entry) => {
+      const [what, why] = HUMAN_CHECKS[entry] ||
+        ["Check this by hand.", "The scan does not cover it."];
+      return [String(entry), `What to check: ${what}`, `Why: ${why}`];
+    }));
+
+    if (entries.length === 0) {
+      list.appendChild(element("li", "", "—"));
+      return;
+    }
+    entries.forEach(([heading, ...details]) => {
+      const item = element("li");
+      const more = element("details");
+      more.appendChild(element("summary", "", heading));
+      details.forEach((line) => more.appendChild(element("p", "human-detail", line)));
+      item.appendChild(more);
+      list.appendChild(item);
+    });
+  }
+
+  function hideCompare() {
+    document.getElementById("compare-panel").classList.add("hidden");
+  }
+
+  function compareColumn(name, report) {
+    const column = element("div", "compare-column");
+    column.append(
+      element("h3", "compare-name", name),
+      element("p", "compare-score", `${formatNumber(report.health_score)}/100`),
+      element("p", "compare-verdict", String(report.verdict || "—"))
+    );
+    return column;
+  }
+
+  function compareList(heading, lines) {
+    const block = element("div", "compare-list");
+    const list = element("ul");
+    (lines.length ? lines : ["None"]).forEach((line) => list.appendChild(element("li", "", line)));
+    block.append(element("h3", "", heading), list);
+    return block;
+  }
+
+  function renderCompare(name, current, good) {
+    const goodTitles = new Set((good.findings || []).map((item) => item.title));
+    const findings = current.findings || [];
+    const only = findings
+      .filter((item) => !goodTitles.has(item.title))
+      .map((item) => `${item.title}: ${item.evidence}`);
+    const both = [...new Set(findings
+      .filter((item) => goodTitles.has(item.title))
+      .map((item) => item.title))];
+
+    const scores = element("div", "compare-scores");
+    scores.append(compareColumn("good", good), compareColumn(name, current));
+    document.getElementById("compare-body").replaceChildren(
+      scores,
+      compareList(`Only in ${name}`, only),
+      compareList("In both", both)
+    );
+    document.getElementById("compare-panel").classList.remove("hidden");
+  }
+
+  async function fetchReport(folderName) {
+    const response = await fetch(`/scan?folder=${encodeURIComponent(folderName)}`, {
+      cache: "no-store"
+    });
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (_) {
+      payload = null;
+    }
+    if (!response.ok || (payload && typeof payload.error === "string")) {
+      throw new Error(
+        payload && typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`
+      );
+    }
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid response from scanner");
+    }
+    return payload;
+  }
+
+  async function compareWithGood() {
+    const name = selectedFolder;
+    if (isScanning || name === "good" || !latestData) return;
+    isScanning = true;
+    hideError();
+    setControlsEnabled(false, "Comparing…");
+    try {
+      const [good, current] = await Promise.all([fetchReport("good"), fetchReport(name)]);
+      renderCompare(name, current, good);
+      document.getElementById("compare-panel").scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      showError(`Compare failed: ${errorText(err)}`);
+    } finally {
+      isScanning = false;
+      setControlsEnabled(true);
+    }
+  }
+
+  async function downloadReport() {
+    const name = selectedFolder;
+    const button = document.getElementById("download-btn");
+    button.disabled = true;
+    hideError();
+    try {
+      const response = await fetch(`/note?folder=${encodeURIComponent(name)}`, {
+        cache: "no-store"
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = element("a");
+      link.href = url;
+      link.download = `reposentinel-${name}.md`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      showError(`Download failed: ${errorText(err)}`);
+    } finally {
+      button.disabled = !latestData;
+    }
+  }
+
+  function errorText(err) {
+    // A TypeError from fetch means the server did not answer at all.
+    if (err instanceof TypeError) {
+      return "no answer from the server. Run py dashboard.py in the project folder.";
+    }
+    return err && err.message ? err.message : "Request failed";
+  }
+
+  function showError(message) {
+    const banner = document.getElementById("error-banner");
+    banner.textContent = message;
+    banner.classList.remove("hidden");
+  }
+
+  function hideError() {
+    const banner = document.getElementById("error-banner");
+    banner.classList.add("hidden");
+    banner.textContent = "";
   }
 
   function setSelectedFolderUI(folderName) {
@@ -130,7 +452,7 @@
     });
   }
 
-  function setControlsEnabled(enabled) {
+  function setControlsEnabled(enabled, busyLabel = "Scanning…") {
     document.querySelectorAll(".folder-btn").forEach((btn) => {
       btn.disabled = !enabled;
     });
@@ -138,13 +460,17 @@
     const runBtn = document.getElementById("run-scan-btn");
     if (runBtn) {
       runBtn.disabled = !enabled;
-      runBtn.textContent = enabled ? "Run scan" : "Scanning…";
+      runBtn.textContent = enabled ? "Run scan" : busyLabel;
     }
 
     const compareBtn = document.getElementById("compare-btn");
     if (compareBtn) {
-      compareBtn.disabled = !enabled;
+      compareBtn.disabled = !enabled || !latestData || selectedFolder === "good";
+      compareBtn.title = selectedFolder === "good" ? "Pick another folder to compare" : "";
     }
+
+    document.getElementById("download-btn").disabled = !enabled || !latestData;
+    document.getElementById("copy-pr-btn").disabled = !enabled || !latestData;
   }
 
   function showFindingsNotice(message, variant) {
@@ -225,10 +551,12 @@
     document.getElementById("breadcrumb").textContent = `Scans / ${folderText}`;
     renderVerdictBadge(data.verdict);
 
-    const shortFolder = folderText.split("/").pop();
-    if (ALLOWED_FOLDERS.has(shortFolder)) {
-      setSelectedFolderUI(shortFolder);
+    const folderKey = Object.keys(FOLDER_PATHS).find((key) => FOLDER_PATHS[key] === folderText);
+    if (folderKey) {
+      setSelectedFolderUI(folderKey);
     }
+    fixedFindings = new Set();
+    hideCompare();
 
     const samplePill = document.getElementById("sample-pill");
     if (data.simulated === true) {
@@ -257,21 +585,14 @@
     const headline = document.getElementById("hero-headline");
     badge.className = "status-badge";
 
-    if (!hasScore) {
-      badge.textContent = "—";
-      headline.textContent = "No health score available";
-    } else if (clampedScore >= 80) {
-      badge.textContent = "Healthy";
-      badge.classList.add("healthy");
-      headline.textContent = "Repository is in good shape for handoff";
-    } else if (clampedScore >= 50) {
-      badge.textContent = "Needs attention";
-      badge.classList.add("attention");
-      headline.textContent = "Some issues need review before handoff";
+    const status = VERDICTS[data.verdict];
+    if (status) {
+      badge.textContent = status.badge;
+      badge.classList.add(status.css);
+      headline.textContent = status.headline;
     } else {
-      badge.textContent = "At risk";
-      badge.classList.add("at-risk");
-      headline.textContent = "High-risk issues block a safe handoff";
+      badge.textContent = "—";
+      headline.textContent = "No verdict available";
     }
 
     // 3. Findings sorting & severity bar
@@ -329,9 +650,9 @@
     findingsList.replaceChildren();
 
     if (findings.length === 0) {
-      showFindingsNotice("No problems found", "success");
+      showFindingsNotice("No problems found by these checks", "success");
     } else {
-      findings.forEach((item) => {
+      findings.forEach((item, index) => {
         const sev = normalizeSeverity(item.severity);
         const titleText = item.title || "Untitled finding";
 
@@ -381,51 +702,19 @@
         fixLine.appendChild(fixText);
         body.appendChild(fixLine);
 
-        // Fix command box for missing README, missing .gitignore, or .env
-        const fixCommand = getFixCommandForFinding(titleText, data.folder);
-        if (fixCommand) {
-          const cmdBox = document.createElement("div");
-          cmdBox.className = "fix-cmd-box";
+        body.appendChild(buildFixBox(item));
 
-          const cmdHeader = document.createElement("div");
-          cmdHeader.className = "fix-cmd-header";
-
-          const cmdLabel = document.createElement("span");
-          cmdLabel.className = "fix-cmd-label";
-          cmdLabel.textContent = "Fix command";
-
-          const copyCmdBtn = document.createElement("button");
-          copyCmdBtn.type = "button";
-          copyCmdBtn.className = "btn btn-secondary btn-sm";
-          copyCmdBtn.textContent = "Copy command";
-          copyCmdBtn.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(fixCommand);
-              copyCmdBtn.textContent = "Copied";
-            } catch (_) {
-              copyCmdBtn.textContent = "Copy failed";
-            }
-            setTimeout(() => {
-              copyCmdBtn.textContent = "Copy command";
-            }, 2000);
-          });
-
-          cmdHeader.appendChild(cmdLabel);
-          cmdHeader.appendChild(copyCmdBtn);
-
-          const cmdCode = document.createElement("code");
-          cmdCode.className = "fix-cmd-code";
-          cmdCode.textContent = fixCommand;
-
-          const cmdNote = document.createElement("p");
-          cmdNote.className = "fix-cmd-note";
-          cmdNote.textContent = "Preview first without --apply. Review the change, then commit it yourself.";
-
-          cmdBox.appendChild(cmdHeader);
-          cmdBox.appendChild(cmdCode);
-          cmdBox.appendChild(cmdNote);
-          body.appendChild(cmdBox);
-        }
+        const markLabel = element("label", "mark-fixed");
+        const mark = element("input");
+        mark.type = "checkbox";
+        mark.addEventListener("change", () => {
+          if (mark.checked) fixedFindings.add(index);
+          else fixedFindings.delete(index);
+          card.classList.toggle("is-fixed", mark.checked);
+          updateWhatIf(findings);
+        });
+        markLabel.append(mark, element("span", "", "Mark as fixed"));
+        body.appendChild(markLabel);
 
         // Action toggles: Steps & "How to store secrets safely"
         const steps = Array.isArray(item.steps) ? item.steps : [];
@@ -513,6 +802,11 @@
       });
     }
 
+    document.getElementById("hero-subtext").textContent = findings.length
+      ? "Fix the top finding first. The score rises as each one is cleared."
+      : "No findings from these checks. A person still needs to review the code.";
+    updateWhatIf(findings);
+
     // 6. Summary note
     const summaryEl = document.getElementById("summary-note-text");
     summaryEl.textContent =
@@ -583,21 +877,7 @@
     checksList.appendChild(envLi);
 
     // 8. "Needs a human" list
-    const humanList = document.getElementById("human-list");
-    humanList.replaceChildren();
-    const notChecked = Array.isArray(data.not_checked) ? data.not_checked : [];
-
-    if (notChecked.length === 0) {
-      const emptyHuman = document.createElement("li");
-      emptyHuman.textContent = "—";
-      humanList.appendChild(emptyHuman);
-    } else {
-      notChecked.forEach((entry) => {
-        const li = document.createElement("li");
-        li.textContent = String(entry);
-        humanList.appendChild(li);
-      });
-    }
+    renderHumanList(Array.isArray(data.not_checked) ? data.not_checked : [], findings);
   }
 
   function buildPrCommentMarkdown(data) {
@@ -631,11 +911,15 @@
     return lines.join("\n");
   }
 
-  function showLoadError() {
-    const banner = document.getElementById("error-banner");
-    banner.textContent =
-      "Couldn't load data. Run python dashboard.py in the dashboard folder.";
-    banner.classList.remove("hidden");
+  // A failed scan must not leave the previous folder's results on screen.
+  function clearDashboard(message) {
+    render({});
+    latestData = null;
+    document.getElementById("breadcrumb").textContent = `Scans / ${FOLDER_PATHS[selectedFolder]}`;
+    document.getElementById("stat-findings").textContent = "—";
+    document.getElementById("stat-passed").textContent = "—";
+    document.getElementById("hero-subtext").textContent = "Run the scan again once the problem is fixed.";
+    showFindingsNotice(message, "error");
   }
 
   async function scanFolder(folderName) {
@@ -645,42 +929,18 @@
 
     isScanning = true;
     setSelectedFolderUI(folderName);
-    document.getElementById("breadcrumb").textContent = `Scans / samples/${folderName}`;
+    document.getElementById("breadcrumb").textContent = `Scans / ${FOLDER_PATHS[folderName]}`;
+    hideError();
+    hideCompare();
     showFindingsNotice("Scanning…", "loading");
     setControlsEnabled(false);
 
     try {
-      const response = await fetch(`/scan?folder=${encodeURIComponent(folderName)}`, {
-        cache: "no-store"
-      });
-
-      let payload = null;
-      try {
-        payload = await response.json();
-      } catch (_) {
-        payload = null;
-      }
-
-      if (!response.ok || (payload && typeof payload.error === "string")) {
-        const reason =
-          payload && typeof payload.error === "string"
-            ? payload.error
-            : `HTTP ${response.status}`;
-        throw new Error(reason);
-      }
-
-      if (!payload || typeof payload !== "object") {
-        throw new Error("Invalid response from scanner");
-      }
-
-      const banner = document.getElementById("error-banner");
-      banner.classList.add("hidden");
-      banner.textContent = "";
-
-      render(payload);
+      render(await fetchReport(folderName));
     } catch (err) {
-      const message = err && err.message ? err.message : "Request failed";
-      showFindingsNotice(`Scan failed: ${message}`, "error");
+      const message = `Scan failed: ${errorText(err)}`;
+      clearDashboard(message);
+      showError(message);
     } finally {
       isScanning = false;
       setControlsEnabled(true);
@@ -704,8 +964,16 @@
     });
 
     const compareBtn = document.getElementById("compare-btn");
-    compareBtn.addEventListener("click", () => {
-      scanFolder("good");
+    compareBtn.addEventListener("click", compareWithGood);
+    document.getElementById("download-btn").addEventListener("click", downloadReport);
+    document.getElementById("compare-close").addEventListener("click", hideCompare);
+
+    document.querySelectorAll(".nav-link").forEach((link) => {
+      link.addEventListener("click", () => {
+        document.querySelectorAll(".nav-link").forEach((other) => {
+          other.classList.toggle("active", other === link);
+        });
+      });
     });
 
     const copyBtn = document.getElementById("copy-pr-btn");
@@ -723,19 +991,8 @@
       }, 2000);
     });
 
-    fetch("sample.json", { cache: "no-store" })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        return response.json();
-      })
-      .then((json) => {
-        render(json);
-      })
-      .catch(() => {
-        showLoadError();
-      });
+    // Show a real scan from the start rather than the static sample file.
+    scanFolder(selectedFolder);
   });
 
   window.render = render;

@@ -11,6 +11,9 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="extras.css" />
+  <!-- An empty icon stops the browser asking for /favicon.ico and logging a 404. -->
+  <link rel="icon" href="data:," />
 </head>
 <body>
   <div class="app-shell">
@@ -89,8 +92,11 @@
             <span class="sample-pill-dot" aria-hidden="true"></span>
             <span>Sample data</span>
           </span>
-          <button type="button" id="compare-btn" class="btn btn-secondary">
+          <button type="button" id="compare-btn" class="btn btn-secondary" disabled>
             Compare with good
+          </button>
+          <button type="button" id="download-btn" class="btn btn-secondary" disabled>
+            Download report (.md)
           </button>
           <button type="button" id="run-scan-btn" class="btn btn-primary">
             Run scan
@@ -130,7 +136,7 @@
           <div class="hero-status">
             <span class="status-badge" id="status-badge">—</span>
             <h2 class="hero-headline" id="hero-headline">Awaiting scan results</h2>
-            <p class="hero-subtext">Fix the top finding first. The score rises as each one is cleared.</p>
+            <p class="hero-subtext" id="hero-subtext">Waiting for the first scan.</p>
           </div>
         </div>
 
@@ -148,6 +154,23 @@
         >
           <path d="M0,44 C260,8 480,72 780,34 C960,12 1100,26 1200,40 L1200,72 L0,72 Z" />
         </svg>
+      </section>
+
+      <section id="whatif-panel" class="panel whatif-panel hidden" aria-live="polite">
+        <div class="whatif-values">
+          <span id="whatif-now">—</span>
+          <strong id="whatif-score">—</strong>
+          <span id="whatif-verdict">—</span>
+        </div>
+        <p class="whatif-label">Projection, nothing on disk changes</p>
+      </section>
+
+      <section id="compare-panel" class="panel compare-panel hidden" aria-labelledby="compare-heading">
+        <div class="panel-header">
+          <h2 class="panel-title" id="compare-heading">Compared with good</h2>
+          <button type="button" id="compare-close" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+        <div id="compare-body"></div>
       </section>
 
       <section class="stats-grid" aria-label="Scan metrics">
