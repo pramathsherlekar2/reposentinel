@@ -38,35 +38,30 @@
         <div class="sidebar-group">
           <div class="sidebar-group-label">SAMPLE FOLDERS</div>
           <div class="folder-buttons">
-            <button
-              type="button"
-              class="folder-btn"
-              data-folder="good"
-              disabled
-              title="Live scans coming in Step 2"
-            >
-              <span class="folder-dot dot-good" aria-hidden="true"></span>
-              <span>good</span>
+            <button type="button" class="folder-btn" data-folder="good">
+              <span class="folder-btn-left">
+                <span class="folder-dot dot-good" aria-hidden="true"></span>
+                <span>good</span>
+              </span>
             </button>
-            <button
-              type="button"
-              class="folder-btn"
-              data-folder="bad"
-              disabled
-              title="Live scans coming in Step 2"
-            >
-              <span class="folder-dot dot-bad" aria-hidden="true"></span>
-              <span>bad</span>
+            <button type="button" class="folder-btn" data-folder="bad">
+              <span class="folder-btn-left">
+                <span class="folder-dot dot-bad" aria-hidden="true"></span>
+                <span>bad</span>
+              </span>
             </button>
-            <button
-              type="button"
-              class="folder-btn"
-              data-folder="messy"
-              disabled
-              title="Live scans coming in Step 2"
-            >
-              <span class="folder-dot dot-messy" aria-hidden="true"></span>
-              <span>messy</span>
+            <button type="button" class="folder-btn" data-folder="messy">
+              <span class="folder-btn-left">
+                <span class="folder-dot dot-messy" aria-hidden="true"></span>
+                <span>messy</span>
+              </span>
+            </button>
+            <button type="button" class="folder-btn" data-folder="demo">
+              <span class="folder-btn-left">
+                <span class="folder-dot dot-demo" aria-hidden="true"></span>
+                <span>Demo (simulated)</span>
+              </span>
+              <span class="sim-tag">SIMULATED</span>
             </button>
           </div>
         </div>
@@ -83,7 +78,10 @@
       <header class="page-header">
         <div class="header-title-group">
           <div class="breadcrumb" id="breadcrumb">Scans / —</div>
-          <h1 class="page-title">Review first</h1>
+          <div class="title-row">
+            <h1 class="page-title">Review first</h1>
+            <span id="verdict-badge" class="verdict-badge hidden">—</span>
+          </div>
         </div>
 
         <div class="header-actions">
@@ -91,10 +89,10 @@
             <span class="sample-pill-dot" aria-hidden="true"></span>
             <span>Sample data</span>
           </span>
-          <button type="button" id="compare-btn" class="btn btn-secondary" disabled>
+          <button type="button" id="compare-btn" class="btn btn-secondary">
             Compare with good
           </button>
-          <button type="button" id="run-scan-btn" class="btn btn-primary" disabled>
+          <button type="button" id="run-scan-btn" class="btn btn-primary">
             Run scan
           </button>
         </div>

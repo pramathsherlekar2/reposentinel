@@ -3,7 +3,21 @@
 
   const RING_CIRCUMFERENCE = 2 * Math.PI * 46; // 289.0265
   const VALID_SEVERITIES = ["critical", "high", "medium", "low"];
-  const ALLOWED_FOLDERS = new Set(["good", "bad", "messy"]);
+  const ALLOWED_FOLDERS = new Set(["good", "bad", "messy", "demo"]);
+
+  const SAFE_SECRETS_EXAMPLE = [
+    "APP_NAME=my-project",
+    "DATABASE_URL=postgres://user:password@localhost:5432/mydb",
+    "API_KEY=your-api-key-here",
+    "DEBUG=false"
+  ].join("\n");
+
+  const SAFE_SECRETS_STEPS = [
+    "Put real values in .env (never commit it).",
+    "Add .env to .gitignore.",
+    "Commit .env.example with placeholder values only.",
+    "If a real key was committed, run git rm --cached .env and change the key."
+  ];
 
   let latestData = null;
   let selectedFolder = "messy";
@@ -22,7 +36,8 @@
     return str ? str.charAt(0).toUpperCase() + str.slice(1) : "";
   }
 
-  function buildSeverityIcon(severity) {
+  function buildIconByTitle(titleText) {
+    const t = String(titleText || "").toLowerCase();
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("width", "18");
@@ -41,23 +56,66 @@
       svg.appendChild(el);
     };
 
-    if (severity === "critical") {
+    if (t.includes(".env") || t.includes("secret")) {
+      // Key icon
       addEl("circle", { cx: "7.5", cy: "15.5", r: "4.5" });
       addEl("path", { d: "m21 2-9.6 9.6" });
       addEl("path", { d: "m15.5 7.5 3 3L22 7l-3-3" });
-    } else if (severity === "high") {
+    } else if (t.includes("large file")) {
+      // Database icon
       addEl("ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" });
       addEl("path", { d: "M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" });
       addEl("path", { d: "M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" });
-    } else if (severity === "medium") {
+    } else if (
+      t.includes("readme") ||
+      t.includes("licence") ||
+      t.includes("license") ||
+      t.includes(".gitignore") ||
+      t.includes("tests")
+    ) {
+      // Document icon
       addEl("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" });
       addEl("path", { d: "M14 2v6h6" });
-    } else {
+      addEl("line", { x1: "8", y1: "13", x2: "16", y2: "13" });
+      addEl("line", { x1: "8", y1: "17", x2: "13", y2: "17" });
+    } else if (t.includes("link")) {
+      // Link icon
       addEl("path", { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" });
       addEl("path", { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" });
+    } else {
+      // Warning icon
+      addEl("path", {
+        d: "M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+      });
+      addEl("line", { x1: "12", y1: "9", x2: "12", y2: "13" });
+      addEl("line", { x1: "12", y1: "17", x2: "12.01", y2: "17" });
     }
 
     return svg;
+  }
+
+  function getFixCommandForFinding(titleText, folderPath) {
+    const t = String(titleText || "").toLowerCase();
+    const targetFolder =
+      typeof folderPath === "string" && folderPath.trim()
+        ? `${folderPath.trim()}_copy`
+        : "samples/messy_copy";
+
+    if (t.includes("readme") && t.includes("missing")) {
+      return `py repocheck.py ${targetFolder} --fix readme --apply`;
+    }
+    if (t.includes(".gitignore") && t.includes("missing")) {
+      return `py repocheck.py ${targetFolder} --fix gitignore --apply`;
+    }
+    if (t.includes(".env")) {
+      return `py repocheck.py ${targetFolder} --fix env --apply`;
+    }
+    return null;
+  }
+
+  function hasSecretTopic(titleText) {
+    const t = String(titleText || "").toLowerCase();
+    return t.includes(".env") || t.includes("secret");
   }
 
   function setSelectedFolderUI(folderName) {
@@ -69,31 +127,12 @@
       const isMatch = btn.dataset.folder === selectedFolder;
       btn.classList.toggle("active", isMatch);
       btn.setAttribute("aria-pressed", String(isMatch));
-      if (isMatch) {
-        btn.style.backgroundColor = "var(--mint)";
-        btn.style.color = "var(--plum)";
-        btn.style.borderColor = "var(--mint)";
-        btn.style.fontWeight = "600";
-        btn.style.opacity = "1";
-      } else {
-        btn.style.backgroundColor = "";
-        btn.style.color = "";
-        btn.style.borderColor = "";
-        btn.style.fontWeight = "";
-        btn.style.opacity = "";
-      }
     });
   }
 
   function setControlsEnabled(enabled) {
     document.querySelectorAll(".folder-btn").forEach((btn) => {
       btn.disabled = !enabled;
-      btn.style.cursor = enabled ? "pointer" : "not-allowed";
-      if (!enabled) {
-        btn.style.opacity = "0.65";
-      } else if (btn.dataset.folder !== selectedFolder) {
-        btn.style.opacity = "0.95";
-      }
     });
 
     const runBtn = document.getElementById("run-scan-btn");
@@ -153,13 +192,38 @@
     findingsList.appendChild(box);
   }
 
+  function renderVerdictBadge(verdictRaw) {
+    const badge = document.getElementById("verdict-badge");
+    badge.className = "verdict-badge";
+
+    if (typeof verdictRaw !== "string" || !verdictRaw.trim()) {
+      badge.classList.add("hidden");
+      badge.textContent = "—";
+      return;
+    }
+
+    const normalized = verdictRaw.trim().toUpperCase();
+    badge.textContent = normalized;
+
+    if (normalized === "BLOCK") {
+      badge.classList.add("block");
+    } else if (normalized === "NEEDS REVIEW") {
+      badge.classList.add("review");
+    } else if (normalized === "READY FOR HUMAN REVIEW") {
+      badge.classList.add("ready");
+    } else {
+      badge.classList.add("review");
+    }
+  }
+
   function render(rawData) {
     const data = rawData && typeof rawData === "object" ? rawData : {};
     latestData = data;
 
-    // 1. Header breadcrumb, active sidebar button & Sample data pill
+    // 1. Header breadcrumb, verdict badge, active sidebar button & Sample data pill
     const folderText = typeof data.folder === "string" && data.folder.trim() ? data.folder.trim() : "—";
     document.getElementById("breadcrumb").textContent = `Scans / ${folderText}`;
+    renderVerdictBadge(data.verdict);
 
     const shortFolder = folderText.split("/").pop();
     if (ALLOWED_FOLDERS.has(shortFolder)) {
@@ -269,13 +333,14 @@
     } else {
       findings.forEach((item) => {
         const sev = normalizeSeverity(item.severity);
+        const titleText = item.title || "Untitled finding";
 
         const card = document.createElement("article");
         card.className = "finding-card";
 
         const iconWrap = document.createElement("div");
         iconWrap.className = `finding-icon ${sev}`;
-        iconWrap.appendChild(buildSeverityIcon(sev));
+        iconWrap.appendChild(buildIconByTitle(titleText));
 
         const body = document.createElement("div");
         body.className = "finding-body";
@@ -285,7 +350,7 @@
 
         const title = document.createElement("h3");
         title.className = "finding-title";
-        title.textContent = item.title || "Untitled finding";
+        title.textContent = titleText;
 
         const pill = document.createElement("span");
         pill.className = `sev-pill ${sev}`;
@@ -316,6 +381,132 @@
         fixLine.appendChild(fixText);
         body.appendChild(fixLine);
 
+        // Fix command box for missing README, missing .gitignore, or .env
+        const fixCommand = getFixCommandForFinding(titleText, data.folder);
+        if (fixCommand) {
+          const cmdBox = document.createElement("div");
+          cmdBox.className = "fix-cmd-box";
+
+          const cmdHeader = document.createElement("div");
+          cmdHeader.className = "fix-cmd-header";
+
+          const cmdLabel = document.createElement("span");
+          cmdLabel.className = "fix-cmd-label";
+          cmdLabel.textContent = "Fix command";
+
+          const copyCmdBtn = document.createElement("button");
+          copyCmdBtn.type = "button";
+          copyCmdBtn.className = "btn btn-secondary btn-sm";
+          copyCmdBtn.textContent = "Copy command";
+          copyCmdBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(fixCommand);
+              copyCmdBtn.textContent = "Copied";
+            } catch (_) {
+              copyCmdBtn.textContent = "Copy failed";
+            }
+            setTimeout(() => {
+              copyCmdBtn.textContent = "Copy command";
+            }, 2000);
+          });
+
+          cmdHeader.appendChild(cmdLabel);
+          cmdHeader.appendChild(copyCmdBtn);
+
+          const cmdCode = document.createElement("code");
+          cmdCode.className = "fix-cmd-code";
+          cmdCode.textContent = fixCommand;
+
+          const cmdNote = document.createElement("p");
+          cmdNote.className = "fix-cmd-note";
+          cmdNote.textContent = "Preview first without --apply. Review the change, then commit it yourself.";
+
+          cmdBox.appendChild(cmdHeader);
+          cmdBox.appendChild(cmdCode);
+          cmdBox.appendChild(cmdNote);
+          body.appendChild(cmdBox);
+        }
+
+        // Action toggles: Steps & "How to store secrets safely"
+        const steps = Array.isArray(item.steps) ? item.steps : [];
+        const showSecretsGuide = hasSecretTopic(titleText);
+
+        if (steps.length > 0 || showSecretsGuide) {
+          const actionRow = document.createElement("div");
+          actionRow.className = "finding-actions";
+
+          let stepsPanel = null;
+          if (steps.length > 0) {
+            const stepsToggleBtn = document.createElement("button");
+            stepsToggleBtn.type = "button";
+            stepsToggleBtn.className = "btn btn-secondary btn-sm";
+            stepsToggleBtn.textContent = `Steps (${steps.length})`;
+            stepsToggleBtn.setAttribute("aria-expanded", "false");
+
+            stepsPanel = document.createElement("div");
+            stepsPanel.className = "steps-panel hidden";
+
+            const ol = document.createElement("ol");
+            ol.className = "steps-list";
+            steps.forEach((stepStr) => {
+              const li = document.createElement("li");
+              li.textContent = String(stepStr);
+              ol.appendChild(li);
+            });
+            stepsPanel.appendChild(ol);
+
+            stepsToggleBtn.addEventListener("click", () => {
+              const isHidden = stepsPanel.classList.toggle("hidden");
+              stepsToggleBtn.setAttribute("aria-expanded", String(!isHidden));
+            });
+
+            actionRow.appendChild(stepsToggleBtn);
+          }
+
+          let secretsPanel = null;
+          if (showSecretsGuide) {
+            const secretsBtn = document.createElement("button");
+            secretsBtn.type = "button";
+            secretsBtn.className = "btn btn-secondary btn-sm";
+            secretsBtn.textContent = "How to store secrets safely";
+            secretsBtn.setAttribute("aria-expanded", "false");
+
+            secretsPanel = document.createElement("div");
+            secretsPanel.className = "secrets-panel hidden";
+
+            const fakeBadge = document.createElement("div");
+            fakeBadge.className = "secrets-panel-badge";
+            fakeBadge.textContent = "EXAMPLE ONLY - FAKE VALUES";
+
+            const examplePre = document.createElement("pre");
+            examplePre.className = "secrets-example-block";
+            examplePre.textContent = SAFE_SECRETS_EXAMPLE;
+
+            const safeOl = document.createElement("ol");
+            safeOl.className = "secrets-steps-list";
+            SAFE_SECRETS_STEPS.forEach((s) => {
+              const li = document.createElement("li");
+              li.textContent = s;
+              safeOl.appendChild(li);
+            });
+
+            secretsPanel.appendChild(fakeBadge);
+            secretsPanel.appendChild(examplePre);
+            secretsPanel.appendChild(safeOl);
+
+            secretsBtn.addEventListener("click", () => {
+              const isHidden = secretsPanel.classList.toggle("hidden");
+              secretsBtn.setAttribute("aria-expanded", String(!isHidden));
+            });
+
+            actionRow.appendChild(secretsBtn);
+          }
+
+          body.appendChild(actionRow);
+          if (stepsPanel) body.appendChild(stepsPanel);
+          if (secretsPanel) body.appendChild(secretsPanel);
+        }
+
         card.appendChild(iconWrap);
         card.appendChild(body);
         findingsList.appendChild(card);
@@ -329,7 +520,7 @@
         ? data.summary_note
         : "—";
 
-    // 7. Checks list (4 rows from data.checks)
+    // 7. Checks list (5 rows from data.checks including tests)
     const checksList = document.getElementById("checks-list");
     checksList.replaceChildren();
     const checks = data.checks && typeof data.checks === "object" ? data.checks : {};
@@ -337,7 +528,8 @@
     const presenceRows = [
       { label: "README", value: checks.readme },
       { label: "Licence", value: checks.licence },
-      { label: ".gitignore", value: checks.gitignore }
+      { label: ".gitignore", value: checks.gitignore },
+      { label: "Tests", value: checks.tests }
     ];
 
     presenceRows.forEach(({ label, value }) => {
@@ -364,7 +556,7 @@
       checksList.appendChild(li);
     });
 
-    // 4th row: .env files tracked in Git
+    // .env files tracked in Git row
     const envLi = document.createElement("li");
     envLi.className = "check-item";
 
@@ -497,12 +689,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    const folderButtons = document.querySelectorAll(".folder-btn");
-    folderButtons.forEach((btn) => {
-      btn.disabled = false;
-      btn.removeAttribute("title");
-      btn.style.cursor = "pointer";
-      btn.style.opacity = "0.95";
+    document.querySelectorAll(".folder-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const folder = btn.dataset.folder;
         if (folder) {
@@ -512,13 +699,11 @@
     });
 
     const runBtn = document.getElementById("run-scan-btn");
-    runBtn.disabled = false;
     runBtn.addEventListener("click", () => {
       scanFolder(selectedFolder);
     });
 
     const compareBtn = document.getElementById("compare-btn");
-    compareBtn.disabled = false;
     compareBtn.addEventListener("click", () => {
       scanFolder("good");
     });
