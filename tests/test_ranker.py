@@ -344,6 +344,7 @@ class RepocheckJsonTests(unittest.TestCase):
         data = json.loads(proc.stdout)
 
         expected_keys = {
+            "verdict",
             "folder",
             "simulated",
             "health_score",
@@ -399,7 +400,9 @@ class RepocheckJsonTests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(text_proc.returncode, 0, text_proc.stderr)
-        self.assertTrue(text_proc.stdout.startswith("Repo health for good"))
+        self.assertTrue(
+            text_proc.stdout.startswith("Verdict: READY FOR HUMAN REVIEW\nRepo health for good")
+        )
 
 
 class ReportReviewFirstTests(unittest.TestCase):
@@ -408,7 +411,7 @@ class ReportReviewFirstTests(unittest.TestCase):
         text = report_text(findings)
         sections = text.split("\n\n")
 
-        self.assertEqual(sections[0], "Repo health for bad")
+        self.assertEqual(sections[0], "Verdict: NEEDS REVIEW\nRepo health for bad")
         self.assertTrue(sections[1].startswith("Review first\nHealth score: 43/100\n"))
         self.assertIn("1. [HIGH \u00b7 7] .env file present without .gitignore", sections[1])
         self.assertIn("   Evidence: local/.env", sections[1])
@@ -428,7 +431,7 @@ class ReportReviewFirstTests(unittest.TestCase):
         text = report_text(findings)
         sections = text.split("\n\n")
 
-        self.assertEqual(sections[0], "Repo health for good")
+        self.assertEqual(sections[0], "Verdict: READY FOR HUMAN REVIEW\nRepo health for good")
         self.assertTrue(sections[1].startswith("Review first\nHealth score: 94/100\n"))
         self.assertIn("No tests found", sections[1])
         self.assertTrue(sections[2].startswith("Root files\n"))

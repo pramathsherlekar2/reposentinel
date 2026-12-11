@@ -13,6 +13,8 @@ def code_span(text):
 
 def note_text(report):
     lines = [
+        f"Verdict: {report['verdict']}",
+        "",
         "## RepoSentinel review note",
         "",
         f"Health: {report['health_score']}/100",

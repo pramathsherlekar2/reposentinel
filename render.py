@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from checks import Findings
-from ranker import EMPTY_NOTE, health_score, is_empty, rank
+from ranker import EMPTY_NOTE, health_score, is_empty, rank, verdict
 
 
 DETAIL_LIMIT = 10
@@ -150,7 +150,7 @@ def report_text(findings: Findings, full=False):
     name = display(Path(root.name)) if root.name else display(root)
     title = f"Repo health for {name}"
     sections = [
-        [title],
+        [f"Verdict: {verdict(rank(findings))}", title],
         review_rows(findings),
         basic_rows(findings.root_checks)
         + [row("Tests (any folder)", "found" if findings.has_tests else "missing")],

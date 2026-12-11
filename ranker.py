@@ -218,6 +218,24 @@ def rank(findings):
     return items
 
 
+SEVERITIES = ("critical", "high", "medium", "low")
+
+
+def at_or_above(ranked, level):
+    """True if any finding is at least as severe as level."""
+    wanted = SEVERITIES[: SEVERITIES.index(level) + 1]
+    return any(item["severity"] in wanted for item in ranked)
+
+
+def verdict(ranked):
+    """The merge gate answer. It never says a change is safe to merge."""
+    if at_or_above(ranked, "critical"):
+        return "BLOCK"
+    if at_or_above(ranked, "medium"):
+        return "NEEDS REVIEW"
+    return "READY FOR HUMAN REVIEW"
+
+
 def health_score(ranked):
     """Compute a 0-100 health score from ranked findings."""
     total = sum(item["score"] for item in ranked)

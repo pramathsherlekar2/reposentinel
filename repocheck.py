@@ -9,7 +9,17 @@ sys.dont_write_bytecode = True
 from checks import review
 from inventory import collect
 from note import note_text
-from ranker import EMPTY_NOTE, checks, health_score, is_empty, rank, summary_note
+from ranker import (
+    EMPTY_NOTE,
+    SEVERITIES,
+    at_or_above,
+    checks,
+    health_score,
+    is_empty,
+    rank,
+    summary_note,
+    verdict,
+)
 from render import report_text
 
 
@@ -39,6 +49,11 @@ def make_parser():
         "--note",
         action="store_true",
         help="print a short Markdown note for a pull request comment",
+    )
+    parser.add_argument(
+        "--fail-on",
+        choices=SEVERITIES,
+        help="exit with code 1 if any finding is at or above this severity",
     )
     return parser
 
@@ -87,6 +102,7 @@ def json_report(root, results):
         passed.append("Tests found")
 
     return {
+        "verdict": verdict(ranked),
         "folder": folder,
         "simulated": simulated,
         "health_score": health_score(ranked),
@@ -144,8 +160,8 @@ def scan(args):
         print(note_text(json_report(root, results)))
     else:
         print(report_text(results, full=args.full))
-    # TODO: maybe add a switch for use in a script.
-    return 1 if inventory.problems else 0
+    failed = args.fail_on is not None and at_or_above(rank(results), args.fail_on)
+    return 1 if inventory.problems or failed else 0
 
 
 if __name__ == "__main__":

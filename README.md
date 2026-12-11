@@ -23,6 +23,26 @@ Run the tests:
 py -B -m unittest discover -s tests
 ```
 
+## Merge gate
+
+The first line of the report and of `--note` is a verdict, also in `--json` as `verdict`:
+
+| Verdict | When |
+|---|---|
+| `BLOCK` | any critical finding |
+| `NEEDS REVIEW` | any high or medium finding |
+| `READY FOR HUMAN REVIEW` | only low findings, or none |
+
+The verdict covers only what this tool checks. It does not mean the code is safe to merge.
+
+To fail a script or CI job, set the lowest severity that should fail it:
+
+```sh
+python repocheck.py samples/good --fail-on critical
+```
+
+The workflow in `.github/workflows/reposentinel.yml` runs the tests and this command on every push.
+
 ## What this check can tell you
 
 - Whether a README, licence, and `.gitignore` are present at the root
@@ -74,6 +94,6 @@ The size cutoff is 1 MiB.
 If Git is available, it checks which .env paths are in HEAD. For a plain
 folder it only shows what's on disk. The tool reads names, never .env contents.
 
-Exit 0 is a completed scan, 1 is a read problem, and 2 is a bad argument.
+Exit 0 is a completed scan, 1 is a read problem or a `--fail-on` match, and 2 is a bad argument.
 For my small set of checks, run `python -B -m unittest discover -s tests`.
 See [my notes](DEVLOG.md) for where I left it.
