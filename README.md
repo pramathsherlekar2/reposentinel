@@ -1,118 +1,91 @@
 # RepoSentinel
 
-## What RepoSentinel does
+First-pass repository health checker for code reviewers and teams. It scans a project folder, ranks findings by risk with evidence and step-by-step fixes, scores overall health (`0–100`), and prints a **Review first** summary and merge-gate verdict. Python 3.10 or newer, standard library only.
 
-RepoSentinel scans a project folder, ranks findings by risk with evidence and a fix for each, gives a health score, and shows a "Review first" summary. It is rule-based, uses only the Python standard library, and makes no AI or external API calls.
+## Features and usage
 
-## How to run
+- **Text report** (with `Verdict`, `Review first`, and full file/size/env/coverage sections; add `--full` to list past the first 10 items):
+  ```sh
+  python repocheck.py samples/bad
+  ```
+- **JSON report (`--json`)** matching [CONTRACT.md](CONTRACT.md):
+  ```sh
+  python repocheck.py samples/bad --json
+  ```
+- **PR comment note (`--note`)** formatted as Markdown:
+  ```sh
+  python repocheck.py samples/bad --note
+  ```
+- **Safe fixes (`--fix`, dry-run by default; add `--apply` to write)** — `--fix` refuses to edit `samples/` or `demo/`, so copy into `work\` first:
+  ```powershell
+  Copy-Item -Recurse samples\bad work\bad
+  python repocheck.py work\bad --fix readme
+  python repocheck.py work\bad --fix gitignore --apply
+  python repocheck.py work\bad\local --fix env-example --apply
+  ```
+  Supports `readme` (creates `README.md` template), `gitignore` (creates `.gitignore` or appends `.env`), and `env-example` (copies key names from `.env` without values). Never overwrites existing files or runs Git.
+- **Merge gate (`--fail-on`)** — exits `1` if any finding is at or above `critical`, `high`, `medium`, or `low` (`0` = clean/below threshold, `1` = read problem / `--fail-on` match / refused fix, `2` = bad argument):
+  ```sh
+  python repocheck.py samples/good --fail-on critical
+  ```
+- **Secret Guard** — checks text files under 1 MiB for AWS (`AKIA...`), GitHub (`ghp_...`), and `sk-` keys, private key headers, and quoted `password` / `secret` / `api_key` / `token` assignments (showing only the first 4 characters; skipping `.env`, `docs/`, and `tests/`):
+  ```sh
+  python repocheck.py demo/leaky-app
+  ```
+- **Local dashboard** — serves at `http://127.0.0.1:8000` with the bundled `good`, `bad`, `messy`, and `demo` folders, **Compare with good**, a live **what-if score** projection as you check off fixes, and **Download report (.md)**:
+  ```sh
+  python dashboard.py
+  ```
+- **GitHub Actions** — [.github/workflows/reposentinel.yml](.github/workflows/reposentinel.yml) runs `python -m unittest discover -s tests` and `python repocheck.py samples/good --fail-on critical` on every push.
 
-```sh
-py repocheck.py samples/bad
-py repocheck.py samples/bad --json
-```
+## Sample results
 
-Start the local dashboard and open `http://127.0.0.1:8000`:
+| Folder | Score | Verdict | Notes |
+|---|---|---|---|
+| `demo/leaky-app` (`demo`) | `4/100` | `BLOCK` | Simulated; hardcoded secrets in code |
+| `samples/bad` (`bad`) | `43/100` | `NEEDS REVIEW` | Simulated; `.env` without `.gitignore`, missing root files & tests |
+| `samples/messy` (`messy`) | `70/100` | `NEEDS REVIEW` | Simulated; licence present, missing `.gitignore`, README & tests |
+| `samples/good` (`good`) | `94/100` | `READY FOR HUMAN REVIEW` | Simulated; root files present, missing `tests/` |
 
-```sh
-py dashboard.py
-```
+## Verdict rules
 
-Run the tests:
-
-```sh
-py -B -m unittest discover -s tests
-```
-
-## Merge gate
-
-The first line of the report and of `--note` is a verdict, also in `--json` as `verdict`:
-
-| Verdict | When |
+| Verdict | Meaning |
 |---|---|
-| `BLOCK` | any critical finding |
-| `NEEDS REVIEW` | any high or medium finding |
-| `READY FOR HUMAN REVIEW` | only low findings, or none |
-
-The verdict covers only what this tool checks. It does not mean the code is safe to merge.
-
-To fail a script or CI job, set the lowest severity that should fail it:
-
-```sh
-python repocheck.py samples/good --fail-on critical
-```
-
-The workflow in `.github/workflows/reposentinel.yml` runs the tests and this command on every push.
-
-## Fixes
-
-`--fix` makes one small fix. By default it is a dry run that prints the exact change; add `--apply` to make it.
-
-```sh
-python repocheck.py path/to/project --fix readme
-python repocheck.py path/to/project --fix gitignore --apply
-python repocheck.py path/to/project --fix env-example
-```
-
-| Fix | What it does | Refuses when |
-|---|---|---|
-| `readme` | Creates a `README.md` template with the folder name, top-level files and TODO sections | any README exists |
-| `gitignore` | Creates `.gitignore`, or appends `.env` if it is missing. No line is removed | the file is linked or not plain text |
-| `env-example` | Writes `.env.example` with the key names from `.env`, without values | `.env.example` exists, or there is no `.env` |
-
-Fixes stay inside the folder, never run Git and never overwrite a file. They refuse to run on `samples/` and `demo/`, so copy a folder first to try them. Check `.env.example` before committing it, and note that adding `.env` to `.gitignore` does not untrack a file already committed.
+| `BLOCK` | At least one `critical` finding |
+| `NEEDS REVIEW` | No `critical` findings, at least one `high` or `medium` finding |
+| `READY FOR HUMAN REVIEW` | Only `low` findings, or none |
 
 ## What this check can tell you
 
-- Whether a README, licence, and `.gitignore` are present at the root
-- `.env` files present on disk or tracked in Git (by name only)
-- Possible secrets in text files under 1 MiB: AWS, GitHub and `sk-` style keys, private key headers, and quoted passwords, secrets, API keys and tokens. Only the first 4 characters are shown. `.env` files, `docs/` and `tests/` are not searched, and no match does not prove there are no secrets
+- Whether `README`, licence, `.gitignore`, and `tests/` (or `test_*.py` / `*_test.py`) are present
+- `.env` files on disk or tracked in Git `HEAD` (by name only, when Git is available)
+- Possible secrets in small text files under 1 MiB (masked previews only)
 - Files over 1 MiB and empty files
-- Linked folders it did not scan
-- Folders or entries it could not read
+- Linked folders and unreadable entries that were not scanned
 
-## What still needs a human
+## What needs a human
 
-- Code quality and logic
-- Whether tests pass
-- What `.env` files contain (values are never shown)
-- Contents of linked folders
-- Anything inside skipped folders like `node_modules` or `.git`
+- Code logic, quality, and security of the code itself
+- Whether tests actually exist in non-standard locations and pass
+- What `.env` files contain and whether exposed keys were rotated
+- Contents of skipped symlinks, mapped folders, and ignored folders (`node_modules`, `.git`, `.venv`, `__pycache__`)
 
 ## Privacy
 
-RepoSentinel opens text files under 1 MiB to look for secrets, and never prints a full secret. It does not open `.env` files, except that `--fix env-example` reads `.env` to copy the key names. Nothing is sent anywhere. The dashboard binds to `127.0.0.1` only and only scans the bundled sample and demo folders.
+RepoSentinel opens text files under 1 MiB to look for secrets and masks previews (`AKIA****`); full values are never printed. It never opens `.env` files, except when `--fix env-example` reads key names (never values) to write `.env.example`. Nothing is sent over the network, and `dashboard.py` binds to `127.0.0.1` only and only scans the bundled `good`, `bad`, `messy`, and `demo` folders.
 
-## Built on
+## No AI
 
-Built on the Synapse_7 starter from AiNexus-Club, with the [DEVLOG](DEVLOG.md) bugs fixed and the ranker, JSON contract, "Review first" summary, and local dashboard added.
+All checks, severity scores, verdicts, fix plans, summary notes, and Markdown PR reports are deterministic and rule-based, using only the Python standard library. No AI models or external API calls are used.
 
-# Repo Health Checker
+## Tests and further reading
 
-Read [PS.md](PS.md) for the challenge and [START-HERE.md](START-HERE.md) for a quick walkthrough.
-
-This is for the first pass over someone else's project folder.
-I usually want to see the readme, licence and ignore file before getting
-into the source. The report also points out .env files and sizes.
-
-## How to run
+Run the test suite:
 
 ```sh
-python repocheck.py samples/good
+python -B -m unittest discover -s tests
 ```
 
-For a short Markdown note to paste into a pull request comment:
-
-```sh
-python repocheck.py samples/bad --note
-```
-
-Python 3.10 or newer. Try `samples/bad`, `samples/messy`, or your own folder
-as the argument. Add `--full` to see paths past the first ten in each list.
-The size cutoff is 1 MiB.
-
-If Git is available, it checks which .env paths are in HEAD. For a plain
-folder it only shows what's on disk. The tool searches other text files for secrets, and reads .env only for --fix env-example, to copy key names.
-
-Exit 0 is success, 1 is a read problem, a `--fail-on` match or a refused fix, and 2 is a bad argument.
-For my small set of checks, run `python -B -m unittest discover -s tests`.
-See [my notes](DEVLOG.md) for where I left it.
+- [DEVLOG.md](DEVLOG.md) — starter notes and known bugs fixed from the Synapse_7 starter (AiNexus-Club)
+- [docs/ENV_GUIDE.md](docs/ENV_GUIDE.md) — how to store environment variables safely and rotate leaked keys
+- [PS.md](PS.md) and [START-HERE.md](START-HERE.md) — challenge overview and walkthrough
