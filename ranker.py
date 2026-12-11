@@ -1,3 +1,19 @@
+EMPTY_NOTE = "This folder is empty, so there is nothing to review."
+
+
+def is_empty(findings):
+    """True when there are no files and nothing was left unscanned."""
+    inventory = findings.inventory
+    return not (
+        inventory.files
+        or inventory.ignored_folders
+        or inventory.skipped_links
+        or inventory.skipped_special
+        or inventory.problems
+        or findings.env_checks.revision.env_paths
+    )
+
+
 def _finding(title, severity, score, evidence, advice):
     return {
         "rank": 0,

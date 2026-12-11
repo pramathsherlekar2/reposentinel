@@ -45,6 +45,10 @@ Shared by the text report, the --json output and the dashboard.
 
 \- checks.tests is "found" or "missing": found means a folder named tests or test (any letter case, any depth), or a file named test_*.py or *_test.py. Skipped folders and links are not searched.
 
+\- not_scanned lists {"path", "reason"} for each link or unreadable entry
+
+\- if the scan cannot run, --json prints only {"error": "<message>"}; the exit code is 2 for a missing folder or a file, 1 otherwise
+
 \- severity is one of: critical, high, medium, low
 
 \- findings are sorted by score, highest first

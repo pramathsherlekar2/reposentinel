@@ -293,6 +293,7 @@ class RepocheckJsonTests(unittest.TestCase):
             "folders_opened",
             "checks",
             "findings",
+            "not_scanned",
             "passed",
             "summary_note",
             "not_checked",

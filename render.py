@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from checks import Findings
-from ranker import health_score, rank
+from ranker import EMPTY_NOTE, health_score, is_empty, rank
 
 
 DETAIL_LIMIT = 10
@@ -84,7 +84,7 @@ def env_rows(env, full):
 
 
 def problem_notes(problem):
-    return f"{display(problem.relative)}: {problem.operation} ({problem.reason})"
+    return f"{display(problem.relative)}: {problem.reason} (could not {problem.operation})"
 
 
 def link_note(path):
@@ -100,11 +100,11 @@ def coverage_rows(inventory, full):
         ("Skipped folders", inventory.ignored_folders, display),
         ("Skipped links", inventory.skipped_links, link_note),
         ("Skipped special entries", inventory.skipped_special, display),
-        ("Read problems", inventory.problems, problem_notes),
+        ("Not scanned", inventory.problems, problem_notes),
     )
     for title, items, formatter in rows:
-        # Every link is named: whatever sits behind one was never looked at.
-        show_all = full or items is inventory.skipped_links
+        # Anything never looked at is named in full, without the list limit.
+        show_all = full or items is inventory.skipped_links or items is inventory.problems
         lines.extend(group(title, items, formatter, show_all))
     return lines
 
@@ -128,6 +128,8 @@ def review_rows(findings):
         "Review first",
         f"Health score: {health_score(ranked)}/100",
     ]
+    if is_empty(findings):
+        lines.append(EMPTY_NOTE)
     if not ranked:
         lines.append("No problems found.")
         return lines
