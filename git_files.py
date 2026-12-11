@@ -53,6 +53,8 @@ def git_environment():
 
 def committed_env(root):
     if not (root / ".git").exists():
+        if any(os.path.exists(parent / ".git") for parent in root.parents):
+            return Revision((), "Not the top of a Git checkout. Showing files on disk.")
         return Revision((), "No Git checkout here. Showing files on disk.")
 
     program = git_program()

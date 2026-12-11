@@ -54,8 +54,7 @@ def file_details(item):
 def sizes_rows(checks, full):
     lines = [
         "File sizes",
-        row("Entries checked", f"{checks.candidates:,}"),
-        row("Largest entry", f"{checks.largest:,} bytes"),
+        row("Largest file", f"{checks.largest:,} bytes"),
         row("Regular files found", f"{checks.regular_count:,}"),
         row("Regular file bytes", f"{checks.on_disk:,}"),
     ]

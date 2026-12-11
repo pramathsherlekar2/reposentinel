@@ -45,7 +45,7 @@ class FolderTests(unittest.TestCase):
 
     def test_empty_folder(self):
         sizes = self.results().size_checks
-        self.assertEqual(sizes.candidates, 0)
+        self.assertEqual(sizes.regular_count, 0)
         self.assertEqual(sizes.largest, 0)
 
     def test_lowercase_licence(self):
@@ -58,6 +58,46 @@ class FolderTests(unittest.TestCase):
                 path = self.put(name)
                 self.assertEqual(self.results().root_checks.license, Path(name))
                 path.unlink()
+
+    def test_folders_are_not_counted_as_files(self):
+        self.put("local/notes.txt", b"abc")
+        report = report_text(self.results())
+        self.assertNotIn("Entries checked", report)
+        self.assertRegex(report, r"Largest file +3 bytes")
+
+    def test_unprintable_in_console_encoding(self):
+        self.put("\u65e5\u672c.txt", b"")
+        proc = subprocess.run(
+            [sys.executable, os.fspath(SCRIPT), os.fspath(self.root)],
+            capture_output=True,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"\\u65e5\\u672c.txt", proc.stdout)
+
+    def commit_all(self):
+        if shutil.which("git") is None:
+            self.skipTest("Git is not available")
+        for args in (
+            ["init", "-q"],
+            ["add", "-f", "."],
+            ["-c", "user.name=Neel", "-c", "user.email=neel@example.invalid",
+             "commit", "-qm", "start"],
+        ):
+            subprocess.run(["git", "-C", os.fspath(self.root), *args], check=True)
+
+    def test_committed_env_in_skipped_folder_is_not_absent(self):
+        self.put("node_modules/pkg/.env")
+        self.commit_all()
+        env = self.results().env_checks
+        self.assertEqual(env.committed_only, [])
+        self.assertEqual(env.both, [Path("node_modules/pkg/.env")])
+
+    def test_subfolder_of_checkout_message(self):
+        self.put("docs/notes.txt")
+        self.commit_all()
+        note = committed_env(self.root / "docs").note
+        self.assertIn("Not the top of a Git checkout", note)
 
     def test_strict_size_cutoff(self):
         self.put("docs/equal.bin", b"x" * ONE_MIB)

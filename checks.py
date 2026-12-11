@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +35,6 @@ class RootChecks:
 
 @dataclass(frozen=True)
 class SizeChecks:
-    candidates: int
     largest: int
     on_disk: int
     regular_count: int
@@ -73,14 +73,13 @@ def root_docs(files):
     return RootChecks(readme, license_path, root_files.get(".gitignore"))
 
 
-def size_notes(entries, files):
-    largest = max((item.length for item in entries), default=0)
-    oversized = [item for item in entries if item.length > ONE_MIB]
+def size_notes(files):
+    largest = max((item.length for item in files), default=0)
+    oversized = [item for item in files if item.length > ONE_MIB]
     # oversized.sort(key=lambda entry: entry.relative)
     oversized.sort(key=lambda entry: (-entry.length, path_order(entry.relative)))
     empty = [item for item in files if item.length == 0]
     return SizeChecks(
-        candidates=len(entries),
         largest=largest,
         on_disk=sum(item.length for item in files),
         regular_count=len(files),
@@ -93,6 +92,11 @@ def env_notes(root, files):
     revision = committed_env(root)
     present = {item.relative for item in files if env_name(item.relative)}
     committed = set(revision.env_paths)
+    # The scan skips some folders and links, so ask the disk about the rest.
+    for relative in committed - present:
+        path = root / relative
+        if os.path.isfile(path) or os.path.islink(path):
+            present.add(relative)
     return EnvChecks(
         revision,
         sorted(present - committed, key=path_order),
@@ -106,6 +110,6 @@ def review(inventory):
     return Findings(
         inventory,
         root_docs(files),
-        size_notes(inventory.entries, files),
+        size_notes(files),
         env_notes(inventory.root, files),
     )
