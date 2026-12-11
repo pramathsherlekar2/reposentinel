@@ -8,6 +8,7 @@ sys.dont_write_bytecode = True
 
 from checks import review
 from inventory import collect
+from note import note_text
 from ranker import EMPTY_NOTE, checks, health_score, is_empty, rank, summary_note
 from render import report_text
 
@@ -28,10 +29,16 @@ def make_parser():
         action="store_true",
         help="show the complete path lists in the report",
     )
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
         "--json",
         action="store_true",
         help="output the report as JSON",
+    )
+    output.add_argument(
+        "--note",
+        action="store_true",
+        help="print a short Markdown note for a pull request comment",
     )
     return parser
 
@@ -91,6 +98,8 @@ def json_report(root, results):
         "not_scanned": not_scanned(results.inventory),
         "summary_note": EMPTY_NOTE if is_empty(results) else summary_note(ranked),
         "not_checked": [
+            "Code logic",
+            "Security of the code itself",
             "Code quality",
             "Whether tests pass",
             "What .env files contain",
@@ -131,6 +140,8 @@ def scan(args):
     results = review(inventory)
     if args.json:
         print(json.dumps(json_report(root, results), indent=2))
+    elif args.note:
+        print(note_text(json_report(root, results)))
     else:
         print(report_text(results, full=args.full))
     # TODO: maybe add a switch for use in a script.

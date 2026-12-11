@@ -306,7 +306,13 @@ class RepocheckJsonTests(unittest.TestCase):
         self.assertEqual(data["passed"], [])
         self.assertEqual(
             data["not_checked"],
-            ["Code quality", "Whether tests pass", "What .env files contain"],
+            [
+                "Code logic",
+                "Security of the code itself",
+                "Code quality",
+                "Whether tests pass",
+                "What .env files contain",
+            ],
         )
 
         scores = [item["score"] for item in data["findings"]]

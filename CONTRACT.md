@@ -35,7 +35,7 @@ Shared by the text report, the --json output and the dashboard.
 
 &#x20; "summary\_note": "Fix the tracked .env file first and rotate its keys.",
 
-&#x20; "not\_checked": \["Code quality", "Whether tests pass", "What .env files contain"]
+&#x20; "not\_checked": \["Code logic", "Security of the code itself", "Code quality", "Whether tests pass", "What .env files contain"]
 
 }
 
