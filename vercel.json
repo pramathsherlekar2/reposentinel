@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "api/*.py": {
+      "includeFiles": "{samples/**,demo/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/scan", "destination": "/api/scan" },
+    { "source": "/note", "destination": "/api/note" },
+    { "source": "/", "destination": "/dashboard/index.html" },
+    { "source": "/(.*)", "destination": "/dashboard/$1" }
+  ]
+}

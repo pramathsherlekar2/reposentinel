@@ -949,6 +949,13 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const hostedBanner = document.getElementById("hosted-banner");
+    if (hostedBanner) {
+      const host = window.location.hostname;
+      const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "";
+      hostedBanner.classList.toggle("hidden", isLocal);
+    }
+
     document.querySelectorAll(".folder-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const folder = btn.dataset.folder;

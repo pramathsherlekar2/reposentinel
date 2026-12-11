@@ -90,3 +90,20 @@
 .human-detail {
   margin-top: 4px;
 }
+
+.hosted-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.hosted-banner code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
