@@ -1,0 +1,1 @@
+Simulated demo folder for RepoSentinel. All secrets in it are fake.
