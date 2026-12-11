@@ -1,6 +1,8 @@
+import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +13,9 @@ from inventory import Inventory, Item, ScanProblem, collect
 from ranker import checks, health_score, rank, summary_note
 
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = REPO_ROOT / "samples"
+SCRIPT = REPO_ROOT / "repocheck.py"
 
 
 class RankerSampleTests(unittest.TestCase):
@@ -216,6 +220,69 @@ class RankerRuleTests(unittest.TestCase):
         self.assertIn("Fix 3", note)
         self.assertNotIn("Fix 4", note)
         self.assertEqual(summary_note([]), "No problems found.")
+
+
+class RepocheckJsonTests(unittest.TestCase):
+    def test_repocheck_json_on_samples_bad(self):
+        proc = subprocess.run(
+            [sys.executable, os.fspath(SCRIPT), os.fspath(SAMPLES / "bad"), "--json"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+
+        expected_keys = {
+            "folder",
+            "simulated",
+            "health_score",
+            "files_scanned",
+            "folders_opened",
+            "checks",
+            "findings",
+            "passed",
+            "summary_note",
+            "not_checked",
+        }
+        self.assertEqual(set(data.keys()), expected_keys)
+        self.assertEqual(data["folder"], "samples/bad")
+        self.assertTrue(data["simulated"])
+        self.assertEqual(data["files_scanned"], 1)
+        self.assertEqual(data["folders_opened"], 2)
+        self.assertEqual(data["passed"], [])
+        self.assertEqual(
+            data["not_checked"],
+            ["Code quality", "Whether tests pass", "What .env files contain"],
+        )
+
+        scores = [item["score"] for item in data["findings"]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual([item["rank"] for item in data["findings"]], list(range(1, len(scores) + 1)))
+
+    def test_repocheck_json_passed_and_plain_text_unchanged(self):
+        json_proc = subprocess.run(
+            [sys.executable, os.fspath(SCRIPT), "samples/good", "--json"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(json_proc.returncode, 0, json_proc.stderr)
+        data = json.loads(json_proc.stdout)
+        self.assertTrue(data["simulated"])
+        self.assertEqual(
+            data["passed"],
+            ["README found", "Licence found", ".gitignore found"],
+        )
+
+        text_proc = subprocess.run(
+            [sys.executable, os.fspath(SCRIPT), "samples/good"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(text_proc.returncode, 0, text_proc.stderr)
+        self.assertTrue(text_proc.stdout.startswith("Repo health for good"))
 
 
 if __name__ == "__main__":
